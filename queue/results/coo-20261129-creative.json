@@ -1,0 +1,11 @@
+{
+  "agent_id": "14",
+  "evidence_level": "E0",
+  "external_mutation": false,
+  "published": false,
+  "reason": "ROLE_DEFINED_BUT_NO_AUTHORIZED_EXECUTOR",
+  "source": "local deterministic queue worker",
+  "status": "NEEDS_REVIEW",
+  "task_id": "coo-20261129-creative",
+  "timestamp_utc": "2026-11-29T01:18:42.370204+00:00"
+}
