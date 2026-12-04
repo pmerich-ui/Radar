@@ -1,0 +1,2 @@
+# Runtime check
+Executed the FFmpeg commands and equivalent SQLite operations from tools/v10_offline_prototype.py locally. PNG and MP4 generated; H264 1080x1920, AAC, duration 15.000s; full decode exit 0; mean audio -21.1 dB, max -16.1 dB. SQLite first claim 1, second 0, persisted running after reopening. These are component checks, not an invocation of the complete Python file or the ten live acceptance tests. No advertising or publication. Production integration pending.
