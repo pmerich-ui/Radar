@@ -1,0 +1,145 @@
+"""Render real product photos into review-only Swiss affiliate campaign media.
+
+Inputs must be supplied by the authorized research/rights workflow. This module
+does not verify external claims or approve publication; it refuses absent evidence.
+Never commit merchant assets, private manifests or links to a public repository.
+"""
+from datetime import datetime, timezone, timedelta
+from decimal import Decimal, InvalidOperation
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+from urllib.parse import urlsplit
+
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+from .video_qa_agent import inspect
+
+
+def _digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _local_asset(root, name, expected_sha):
+    p = (root / name).resolve()
+    if not p.is_relative_to(root) or not p.is_file() or not re.fullmatch(r"[a-f0-9]{64}", expected_sha or ""):
+        raise ValueError("ASSET_MISSING_OR_INVALID")
+    if _digest(p) != expected_sha:
+        raise ValueError("ASSET_HASH_MISMATCH")
+    return p
+
+
+def _https(value):
+    p = urlsplit(value)
+    return p.scheme == "https" and p.hostname and not p.username and not p.password
+
+
+def validate(brief, root, now=None):
+    now = now or datetime.now(timezone.utc)
+    for field in ("title", "merchant", "product_url", "affiliate_url", "checked_at", "price_evidence",
+                  "delivery_evidence", "rights_evidence", "affiliate_evidence", "photo", "photo_sha256"):
+        if not isinstance(brief.get(field), str) or not brief[field].strip():
+            raise ValueError("MISSING_" + field.upper())
+    if not all(_https(brief[k]) for k in ("product_url", "affiliate_url")):
+        raise ValueError("INVALID_URL")
+    if urlsplit(brief["affiliate_url"]).hostname not in {"awin1.com", "www.awin1.com"}:
+        raise ValueError("UNSUPPORTED_AWIN_LINK")
+    checked = datetime.fromisoformat(brief["checked_at"].replace("Z", "+00:00"))
+    if checked.tzinfo is None or not timedelta(0) <= now - checked <= timedelta(hours=24):
+        raise ValueError("STALE_PRICE_EVIDENCE")
+    if brief.get("currency") != "CHF" or brief.get("swiss_delivery") is not True:
+        raise ValueError("SWISS_OFFER_REQUIRED")
+    try:
+        price = Decimal(str(brief["price"]))
+        if not price.is_finite() or not Decimal("0.01") <= price <= Decimal("100000"):
+            raise ValueError("INVALID_PRICE")
+    except (InvalidOperation, KeyError):
+        raise ValueError("INVALID_PRICE") from None
+    if len(brief["title"]) > 150 or len(brief["merchant"]) > 60:
+        raise ValueError("TEXT_TOO_LONG")
+    photo = _local_asset(root, brief["photo"], brief["photo_sha256"])
+    audio = None
+    if all(isinstance(brief.get(k), str) and brief[k].strip() for k in ("audio", "audio_sha256", "audio_rights_evidence")):
+        audio = _local_asset(root, brief["audio"], brief["audio_sha256"])
+    return photo, audio, price
+
+
+def image_ad(brief, photo, price, target):
+    canvas = Image.new("RGB", (1080, 1920), "#071d29")
+    draw = ImageDraw.Draw(canvas)
+    base = "/usr/share/fonts/truetype/dejavu/DejaVuSans"
+    bold = lambda size: ImageFont.truetype(base + "-Bold.ttf", size)
+    regular = lambda size: ImageFont.truetype(base + ".ttf", size)
+    draw.text((78, 110), "DEALRADAR SCHWEIZ", font=bold(48), fill="#58e4c7")
+    draw.text((78, 200), "ANGEBOT IM CHECK", font=regular(42), fill="white")
+    with Image.open(photo) as original:
+        original = ImageOps.exif_transpose(original).convert("RGB")
+        if original.width < 400 or original.height < 400:
+            raise ValueError("PRODUCT_PHOTO_TOO_SMALL")
+        product = ImageOps.contain(original, (900, 820), method=Image.Resampling.LANCZOS)
+        canvas.paste(product, ((1080-product.width)//2, 340+(820-product.height)//2))
+    y = 1210
+    line = ""
+    for word in brief["title"].split():
+        candidate = (line + " " + word).strip()
+        if line and draw.textlength(candidate, font=bold(54)) > 920:
+            draw.text((78, y), line, font=bold(54), fill="white")
+            y += 72
+            line = word
+        else:
+            line = candidate
+    if line:
+        draw.text((78, y), line, font=bold(54), fill="white")
+    if y > 1430:
+        raise ValueError("PRODUCT_TITLE_OVERFLOW")
+    draw.text((78, 1490), f"CHF {price:.2f}", font=bold(100), fill="#58e4c7")
+    draw.text((78, 1630), "Angebot ansehen", font=bold(52), fill="white")
+    draw.text((78, 1770), "Werbung | Affiliate-Link", font=regular(36), fill="white")
+    canvas.save(target)
+
+
+def produce(manifest, output):
+    manifest = Path(manifest).resolve()
+    brief = json.loads(manifest.read_text(encoding="utf-8"))
+    photo, audio, price = validate(brief, manifest.parent)
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=True)
+    key = hashlib.sha256(json.dumps(brief, sort_keys=True).encode()).hexdigest()[:24]
+    png, mp4 = output / f"{key}.png", output / f"{key}.mp4"
+    report = output / f"{key}.json"
+    if report.exists():
+        previous = json.loads(report.read_text())
+        if png.is_file() and _digest(png) == previous.get("image_sha256") and (
+                not previous.get("video") or (mp4.is_file() and _digest(mp4) == previous.get("video_sha256"))):
+            return previous
+    image_ad(brief, photo, price, png)
+    if audio is None:
+        result = {"id": key, "image": png.name, "image_sha256": _digest(png), "video": None,
+                  "status": "IMAGE_AWAITING_REVIEW", "video_status": "AUDIO_EVIDENCE_MISSING", "publishable": False}
+        report.write_text(json.dumps(result, indent=2), encoding="utf-8")
+        return result
+    # Photo remains faithful to the underlying real asset. Audio is a supplied,
+    # rights-documented track rather than a fabricated endorsement or voice.
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-loop", "1", "-framerate", "24",
+                    "-i", str(png), "-stream_loop", "-1", "-i", str(audio), "-t", "15",
+                    "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-movflags", "+faststart", "-threads", "2", str(mp4)],
+                   check=True, timeout=180)
+    qa = inspect(mp4)
+    result = {"id": key, "image": png.name, "video": mp4.name, "image_sha256": _digest(png),
+              "video_sha256": _digest(mp4), "technical_qa": qa,
+              "status": "AWAITING_INDEPENDENT_REVIEW" if qa["status"] == "TECHNICAL_PASS" else "BLOCKED",
+              "publishable": False, "requires": ["external_price_recheck", "independent_rights_review",
+              "affiliate_tracking_review", "creative_85_plus", "provider_approval"]}
+    report.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    return result
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("manifest")
+    parser.add_argument("output")
+    args = parser.parse_args()
+    print(json.dumps(produce(args.manifest, args.output)))
