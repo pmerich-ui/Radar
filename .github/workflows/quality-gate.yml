@@ -4,6 +4,8 @@ on:
     paths:
       - 'src/revenue_quality.py'
       - 'tests/test_revenue_quality.py'
+      - 'src/buffer_worker.py'
+      - 'tests/test_buffer_worker.py'
       - 'src/buffer_delivery.py'
       - 'tests/test_buffer_delivery.py'
       - 'src/awin_promotions.py'
@@ -51,6 +53,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_awin_promotions.py' -v
       - name: Test Buffer delivery and ambiguous-publish protection
         run: python -m unittest discover -s tests -p 'test_buffer_delivery.py' -v
+      - name: Test durable hourly delivery locks
+        run: python -m unittest discover -s tests -p 'test_buffer_worker.py' -v
       - name: Check direct Buffer credential presence (no secret output)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
