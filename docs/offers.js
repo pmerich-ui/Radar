@@ -18,8 +18,19 @@ const card=el("article");card.className="tile";
 const img=el("img");img.src=image.href;img.alt=o.name;img.loading="lazy";img.referrerPolicy="no-referrer";img.style.cssText="width:100%;height:180px;object-fit:contain";card.append(img,el("h3",o.name),el("p",o.merchant),el("strong",money(o.price)));
 if(Number.isFinite(o.previous_price)&&o.previous_price>o.price){card.append(el("p","Vorher "+money(o.previous_price)+" · "+Math.floor((1-o.price/o.previous_price)*100)+" % günstiger"))}
 card.append(el("p","Lieferbar laut Prüfung · "+new Date(checked).toLocaleString("de-CH",{timeZone:"Europe/Zurich"})),el("p","Werbung · Affiliate-Link"));
-const a=el("a","Jetzt Angebot sichern");a.href=link.href;a.rel="sponsored noopener noreferrer";a.className="button";card.append(a);cards.push(card);
+const a=el("a","Jetzt Angebot sichern");a.href=link.href;a.rel="sponsored noopener noreferrer";a.className="button";card.append(a);cards.push({card,price:o.price,search:(o.name+" "+o.merchant).toLocaleLowerCase("de-CH")});
 }
-if(cards.length){root.replaceChildren(...cards.slice(0,100));}
+const search=document.getElementById("offer-search"),sort=document.getElementById("offer-sort"),count=document.getElementById("offer-count");
+function render(){
+const q=(search?.value||"").trim().toLocaleLowerCase("de-CH");
+const list=cards.filter(x=>x.search.includes(q));
+if(sort?.value==="asc")list.sort((a,b)=>a.price-b.price);
+if(sort?.value==="desc")list.sort((a,b)=>b.price-a.price);
+if(count)count.textContent=list.length+" Angebote"+(list.length>100?" (erste 100 angezeigt)":"");
+if(list.length)root.replaceChildren(...list.slice(0,100).map(x=>x.card));
+else if(cards.length)root.replaceChildren(el("p","Keine passenden Angebote gefunden."));
+else root.replaceChildren(fallback);
+}
+search?.addEventListener("input",render);sort?.addEventListener("change",render);render();
 }catch{if(fallback&&!root.contains(fallback))root.replaceChildren(fallback)}
 })();
