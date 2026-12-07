@@ -4,6 +4,8 @@ on:
     paths:
       - 'src/revenue_quality.py'
       - 'tests/test_revenue_quality.py'
+      - 'src/awin_promotions.py'
+      - 'tests/test_awin_promotions.py'
       - 'src/v10_queue.py'
       - 'tests/test_v10_queue.py'
       - 'src/product_campaign.py'
@@ -43,5 +45,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_product_campaign.py' -v
       - name: Test persistent queue claims, leases and restore
         run: python -m unittest discover -s tests -p 'test_v10_queue.py' -v
+      - name: Test Swiss promotion fallback without external calls
+        run: python -m unittest discover -s tests -p 'test_awin_promotions.py' -v
       - name: Check Python syntax
         run: python -m compileall -q src/revenue_quality.py daily_report.py
