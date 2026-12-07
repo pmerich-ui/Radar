@@ -20,11 +20,12 @@ TARGET = "dy3ko4nveu0o"
 
 def configure_destination():
     """Resolve the exact public TikTok handle using the authorized account."""
-    from .buffer_api import call, CHANNELS_QUERY, CHANNELS_FOR_ORG
+    from .buffer_api import call, CHANNELS_QUERY
     orgs = call(CHANNELS_QUERY).get("account", {}).get("organizations", [])
     matches = []
     for org in orgs:
-        channels = call(CHANNELS_FOR_ORG,{"organizationId":org["id"]}).get("channels", [])
+        query = "query { channels(input: { organizationId: %s }) { id name service isQueuePaused } }" % json.dumps(org["id"])
+        channels = call(query).get("channels", [])
         for c in channels:
             if str(c.get("service", "")).lower()=="tiktok" and TARGET in {str(c.get("name", "")).lstrip("@"),str(c.get("displayName", "")).lstrip("@")} and c.get("isQueuePaused") is not True:
                 matches.append((org["id"],c["id"]))
