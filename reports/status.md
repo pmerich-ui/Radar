@@ -7,13 +7,13 @@ Automatisch erzeugter, quellengestützter Bericht. Keine Aussage über ausgefüh
 - Aktive KI-Modell-Agenten: **0** (LLM_NOT_CONFIGURED)
 - Veröffentlichung: **GESPERRT** (DRY_RUN, keine bestätigte Freigabe)
 - Aufgaben ausstehend: **0**
-- Aufgaben mit Ergebnisdatei: **157**
+- Aufgaben mit Ergebnisdatei: **162**
 
 ## Ergebnisstatus
 
-- BLOCKED: 93
+- BLOCKED: 96
 - COMPLETED: 2
-- NEEDS_REVIEW: 62
+- NEEDS_REVIEW: 64
 
 ## Grenzen
 
