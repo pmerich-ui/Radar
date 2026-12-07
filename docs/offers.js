@@ -1,0 +1,36 @@
+"use strict";
+(async()=>{
+const root=document.getElementById("offer-list");
+const fallback=root.firstElementChild;
+const safe=(v)=>{try{const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password?u:null}catch{return null}};
+const money=v=>new Intl.NumberFormat("de-CH",{style:"currency",currency:"CHF"}).format(v);
+const el=(tag,value)=>{const n=document.createElement(tag);if(value!==undefined)n.textContent=value;return n};
+try{
+const res=await fetch("offers.json",{cache:"no-store"});if(!res.ok)return;
+const data=await res.json();if(!Array.isArray(data))return;
+const now=Date.now(),seen=new Set(),cards=[];
+for(const o of data){
+if(!o||typeof o!=="object")continue;
+const link=safe(o.affiliate_url),image=safe(o.image_url),checked=Date.parse(o.checked_at),expires=Date.parse(o.expires_at);
+if(o.currency!=="CHF"||o.available!==true||!Number.isFinite(o.price)||o.price<=0||!link||!["awin1.com","www.awin1.com"].includes(link.hostname)||!image||!Number.isFinite(checked)||checked>now||now-checked>86400000||!Number.isFinite(expires)||expires<=now||typeof o.name!=="string"||!o.name.trim()||typeof o.merchant!=="string"||!o.merchant.trim()||seen.has(link.href))continue;
+seen.add(link.href);
+const card=el("article");card.className="tile";
+const img=el("img");img.src=image.href;img.alt=o.name;img.loading="lazy";img.referrerPolicy="no-referrer";img.style.cssText="width:100%;height:180px;object-fit:contain";card.append(img,el("h3",o.name),el("p",o.merchant),el("strong",money(o.price)));
+if(Number.isFinite(o.previous_price)&&o.previous_price>o.price){card.append(el("p","Vorher "+money(o.previous_price)+" · "+Math.floor((1-o.price/o.previous_price)*100)+" % günstiger"))}
+card.append(el("p","Lieferbar laut Prüfung · "+new Date(checked).toLocaleString("de-CH",{timeZone:"Europe/Zurich"})),el("p","Werbung · Affiliate-Link"));
+const a=el("a","Jetzt Angebot sichern");a.href=link.href;a.rel="sponsored noopener noreferrer";a.className="button";card.append(a);cards.push({card,price:o.price,search:(o.name+" "+o.merchant).toLocaleLowerCase("de-CH")});
+}
+const search=document.getElementById("offer-search"),sort=document.getElementById("offer-sort"),count=document.getElementById("offer-count");
+function render(){
+const q=(search?.value||"").trim().toLocaleLowerCase("de-CH");
+const list=cards.filter(x=>x.search.includes(q));
+if(sort?.value==="asc")list.sort((a,b)=>a.price-b.price);
+if(sort?.value==="desc")list.sort((a,b)=>b.price-a.price);
+if(count)count.textContent=list.length+" Angebote"+(list.length>100?" (erste 100 angezeigt)":"");
+if(list.length)root.replaceChildren(...list.slice(0,100).map(x=>x.card));
+else if(cards.length)root.replaceChildren(el("p","Keine passenden Angebote gefunden."));
+else root.replaceChildren(fallback);
+}
+search?.addEventListener("input",render);sort?.addEventListener("change",render);render();
+}catch{if(fallback&&!root.contains(fallback))root.replaceChildren(fallback)}
+})();
