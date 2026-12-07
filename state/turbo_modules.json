@@ -1,0 +1,811 @@
+{
+  "version": 1,
+  "policy": {
+    "additional_cost_chf": 0,
+    "parallelism": "bounded by verified free quota",
+    "publisher": "existing Buffer worker only",
+    "completion": "verified evidence required"
+  },
+  "modules": [
+    {
+      "id": 1,
+      "group": "Infrastruktur",
+      "task": "Inventar",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 2,
+      "group": "Infrastruktur",
+      "task": "Repository",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 3,
+      "group": "Infrastruktur",
+      "task": "Erreichbarkeit",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 4,
+      "group": "Infrastruktur",
+      "task": "Deployment",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 5,
+      "group": "Infrastruktur",
+      "task": "Fehlererkennung",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 6,
+      "group": "Infrastruktur",
+      "task": "API Rechte",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 7,
+      "group": "Infrastruktur",
+      "task": "Secrets",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 8,
+      "group": "Infrastruktur",
+      "task": "Migration",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 9,
+      "group": "Infrastruktur",
+      "task": "Backup",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 10,
+      "group": "Infrastruktur",
+      "task": "Kosten",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 11,
+      "group": "Awin",
+      "task": "Partner",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 12,
+      "group": "Awin",
+      "task": "Feed Abruf",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 13,
+      "group": "Awin",
+      "task": "Feed Aktualisierung",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 14,
+      "group": "Awin",
+      "task": "Feed Fehler",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 15,
+      "group": "Awin",
+      "task": "Normalisierung",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 16,
+      "group": "Awin",
+      "task": "Provisionen",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 17,
+      "group": "Awin",
+      "task": "Stornos",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 18,
+      "group": "Awin",
+      "task": "Lieferung CH",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 19,
+      "group": "Awin",
+      "task": "Medienrechte",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 20,
+      "group": "Awin",
+      "task": "Neue Partner",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 21,
+      "group": "Produkte",
+      "task": "Feed Analyse",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 22,
+      "group": "Produkte",
+      "task": "Bestand",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 23,
+      "group": "Produkte",
+      "task": "Ablauf",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 24,
+      "group": "Produkte",
+      "task": "CHF",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 25,
+      "group": "Produkte",
+      "task": "FX",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 26,
+      "group": "Produkte",
+      "task": "Versand",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 27,
+      "group": "Produkte",
+      "task": "Rabatte",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 28,
+      "group": "Produkte",
+      "task": "Deduplikation",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 29,
+      "group": "Produkte",
+      "task": "Ranking",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 30,
+      "group": "Produkte",
+      "task": "100 Kandidaten",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 31,
+      "group": "Website",
+      "task": "50 Angebote",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 32,
+      "group": "Website",
+      "task": "500 Angebote",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 33,
+      "group": "Website",
+      "task": "Katalog Update",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 34,
+      "group": "Website",
+      "task": "Suche",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 35,
+      "group": "Website",
+      "task": "Filter",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 36,
+      "group": "Website",
+      "task": "Vergleich",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 37,
+      "group": "Website",
+      "task": "Tagesangebote",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 38,
+      "group": "Website",
+      "task": "Saison",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 39,
+      "group": "Website",
+      "task": "Mobil",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 40,
+      "group": "Website",
+      "task": "Links",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 41,
+      "group": "SEO",
+      "task": "Search Console",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 42,
+      "group": "SEO",
+      "task": "Sitemap",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 43,
+      "group": "SEO",
+      "task": "Robots",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 44,
+      "group": "SEO",
+      "task": "Indexierung",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 45,
+      "group": "SEO",
+      "task": "Metadaten",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 46,
+      "group": "SEO",
+      "task": "Schema",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 47,
+      "group": "SEO",
+      "task": "Keywords",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 48,
+      "group": "SEO",
+      "task": "Kategorien",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 49,
+      "group": "SEO",
+      "task": "Ratgeber",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 50,
+      "group": "SEO",
+      "task": "Messung",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 51,
+      "group": "Medien",
+      "task": "Design",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 52,
+      "group": "Medien",
+      "task": "Texte",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 53,
+      "group": "Medien",
+      "task": "Bilder",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 54,
+      "group": "Medien",
+      "task": "Videos",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 55,
+      "group": "Medien",
+      "task": "Format",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 56,
+      "group": "Medien",
+      "task": "Hooks",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 57,
+      "group": "Medien",
+      "task": "Audio",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 58,
+      "group": "Medien",
+      "task": "Technische QA",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 59,
+      "group": "Medien",
+      "task": "Redaktionelle QA",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 60,
+      "group": "Medien",
+      "task": "Freigabe",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 61,
+      "group": "Publishing",
+      "task": "Buffer Konto",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 62,
+      "group": "Publishing",
+      "task": "Upload",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 63,
+      "group": "Publishing",
+      "task": "Post",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 64,
+      "group": "Publishing",
+      "task": "URL",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 65,
+      "group": "Publishing",
+      "task": "Deduplikation",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 66,
+      "group": "Publishing",
+      "task": "Instagram",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 67,
+      "group": "Publishing",
+      "task": "Facebook",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 68,
+      "group": "Publishing",
+      "task": "YouTube",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 69,
+      "group": "Publishing",
+      "task": "Timing",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 70,
+      "group": "Publishing",
+      "task": "Traffic",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 71,
+      "group": "Umsatz",
+      "task": "Klicks",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 72,
+      "group": "Umsatz",
+      "task": "Attribution",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 73,
+      "group": "Umsatz",
+      "task": "Transaktionen",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 74,
+      "group": "Umsatz",
+      "task": "Status",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 75,
+      "group": "Umsatz",
+      "task": "Conversion",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 76,
+      "group": "Umsatz",
+      "task": "EPC",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 77,
+      "group": "Umsatz",
+      "task": "Priorisierung",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 78,
+      "group": "Umsatz",
+      "task": "Reduktion",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 79,
+      "group": "Umsatz",
+      "task": "Erste Provision",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 80,
+      "group": "Umsatz",
+      "task": "Skalierung",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 81,
+      "group": "Recht",
+      "task": "CH Recht",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 82,
+      "group": "Recht",
+      "task": "Impressum",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 83,
+      "group": "Recht",
+      "task": "Datenschutz",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 84,
+      "group": "Recht",
+      "task": "Bedingungen",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 85,
+      "group": "Recht",
+      "task": "Werbung",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 86,
+      "group": "Recht",
+      "task": "Preise",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 87,
+      "group": "Recht",
+      "task": "Rechte",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 88,
+      "group": "Recht",
+      "task": "Secrets Audit",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 89,
+      "group": "Recht",
+      "task": "Tracking",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 90,
+      "group": "Recht",
+      "task": "Händlervertrag",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 91,
+      "group": "Abnahme",
+      "task": "Produktion",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 92,
+      "group": "Abnahme",
+      "task": "Kontrolle",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 93,
+      "group": "Abnahme",
+      "task": "Queue",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 94,
+      "group": "Abnahme",
+      "task": "Locks",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 95,
+      "group": "Abnahme",
+      "task": "Recovery",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 96,
+      "group": "Abnahme",
+      "task": "Reparatur",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 97,
+      "group": "Abnahme",
+      "task": "Nachweise",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 98,
+      "group": "Abnahme",
+      "task": "Meldungen",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 99,
+      "group": "Abnahme",
+      "task": "End-to-End",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    },
+    {
+      "id": 100,
+      "group": "Abnahme",
+      "task": "Gesamtabnahme",
+      "status": "unverified",
+      "evidence": [],
+      "execution": "not_implemented"
+    }
+  ]
+}
