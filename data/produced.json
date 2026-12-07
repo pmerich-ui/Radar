@@ -53,6 +53,36 @@
       "sha256": "21aedeb652add39b542146f66565c128c99480ce20416e6d68d22264e5831fe8",
       "language": "de",
       "title": "DAS GESCHENK SIEHT TEUER AUS!"
+    },
+    {
+      "id": "71d49ce2525df98db9b1fbd4",
+      "sha256": "182aed6792491514ebf0ab864274d98573d2ec49e2ae88d45102990f85d92d00",
+      "language": "de",
+      "title": "70 % RABATT?! Wirklich?"
+    },
+    {
+      "id": "97795fa2c1cba9451b72fc18",
+      "sha256": "44ebe6627b10956f395f803d5ad0c32f4428b19e7071aa9821ffcca261c96656",
+      "language": "de",
+      "title": "GRATIS VERSAND ... ab 99 Franken?!"
+    },
+    {
+      "id": "0ccbcb9add384ae03082d207",
+      "sha256": "b1f0280e9a905d8d94d4a5339a491274d582afd7b757c3c62281036905e9ce0a",
+      "language": "de",
+      "title": "BLACK FRIDAY: Kauf nicht blind!"
+    },
+    {
+      "id": "496e79e609c3aca1fe741db2",
+      "sha256": "ae2add4d63cbf204140c524550675bfef07487388ec9217f707fa0f764277309",
+      "language": "de",
+      "title": "HANDY 50 % BILLIGER? Moment!"
+    },
+    {
+      "id": "c29ecdf3037c1238a698b7c0",
+      "sha256": "7f2aded550a294dd377454c3e4c70650df268d0965521b8fa5583493e393b4a9",
+      "language": "de",
+      "title": "ICH HABE 200 FRANKEN GESPART ..."
     }
   ]
 }
