@@ -62,7 +62,16 @@ jobs:
         run: |
           python - <<'PY'
           import os
-          print('BUFFER_API_KEY_PRESENT' if os.environ.get('BUFFER_API_KEY','').strip() else 'BUFFER_API_KEY_MISSING')
+          if not os.environ.get('BUFFER_API_KEY','').strip():
+              print('BUFFER_API_KEY_MISSING')
+          else:
+              from src.buffer_worker import configure_destination
+              try:
+                  configure_destination()
+              except Exception as exc:
+                  print('BUFFER_TARGET_AUTHORIZATION_FAILED:', type(exc).__name__)
+                  raise SystemExit(1) from None
+              print('BUFFER_TARGET_AUTHORIZATION_VERIFIED')
           PY
       - name: Check Python syntax
         run: python -m compileall -q src/revenue_quality.py daily_report.py
