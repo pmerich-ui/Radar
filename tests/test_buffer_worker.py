@@ -48,3 +48,18 @@ class WorkerTest(unittest.TestCase):
         with patch("src.buffer_worker.persist",side_effect=lambda *a:events.append(a[2])),patch("src.buffer_worker.deliver",side_effect=lambda *a:events.append("API") or {"status":"SCHEDULED"}):
             self.assertEqual(run(self.root),"SCHEDULED")
         self.assertEqual(events,["CLAIMED","API","SCHEDULED"])
+
+
+class DestinationTest(unittest.TestCase):
+    def test_documented_channel_query(self):
+        from src.buffer_worker import configure_destination
+        from src import buffer_delivery
+        def mock(query, variables=None):
+            if 'account' in query:
+                return {'account':{'organizations':[{'id':'org-fixture'}]}}
+            self.assertIn('organizationId: "org-fixture"',query)
+            self.assertNotIn('displayName',query)
+            return {'channels':[{'id':'right','name':'dy3ko4nveu0o','service':'tiktok','isQueuePaused':False},{'id':'wrong','name':'erco227','service':'tiktok'}]}
+        with patch('src.buffer_api.call',side_effect=mock),patch('src.buffer_delivery.ORG',''),patch('src.buffer_delivery.CHANNEL',''):
+            configure_destination()
+            self.assertEqual(buffer_delivery.CHANNEL,'right')
