@@ -1,6 +1,11 @@
 name: DealRadar Awin Feed Audit
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/awin_promotions.py'
+      - '.github/workflows/awin-feed-audit.yml'
   schedule:
     - cron: '43 5 * * *'
 permissions:
@@ -29,6 +34,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_awin_fetch.py' -v
           python -m unittest discover -s tests -p 'test_awin_preflight.py' -v
           python -m unittest discover -s tests -p 'test_awin_api_fallback.py' -v
+          python -m unittest discover -s tests -p 'test_awin_promotions.py' -v
       - name: Check Awin credential configuration
         id: awin_preflight
         run: python -m src.awin_preflight
@@ -44,8 +50,15 @@ jobs:
       - name: Explain blocked Awin import
         if: steps.awin_preflight.outputs.ready != 'true'
         run: echo 'Agent 05 blocked. See the workflow summary for the missing or invalid Awin secret.'
-      - name: Fail audit when Awin feed is not configured
+      - name: Fetch active Swiss promotions from joined Awin programmes
+        id: offers
         if: steps.awin_preflight.outputs.ready != 'true'
+        continue-on-error: true
+        env:
+          AWIN_API_TOKEN: ${{ secrets.AWIN_API_TOKEN }}
+        run: python -m src.awin_promotions
+      - name: Fail audit when neither feed nor Swiss offer candidates are available
+        if: steps.awin_preflight.outputs.ready != 'true' && steps.offers.outcome != 'success'
         run: |
           echo 'AWIN_FEED_BLOCKED: Configure a verified AWIN_FEED_URL repository secret.' >&2
           exit 1
@@ -57,7 +70,7 @@ jobs:
           path: |
             reports/awin_feed_status.json
             reports/awin_preflight.json
-            reports/awin_api_fallback.json
+            reports/awin_promotions_summary.json
             reports/coo_deal_pipeline.json
           if-no-files-found: ignore
           retention-days: 7
