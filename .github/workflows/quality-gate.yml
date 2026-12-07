@@ -4,6 +4,8 @@ on:
     paths:
       - 'src/revenue_quality.py'
       - 'tests/test_revenue_quality.py'
+      - 'src/video_qa_agent.py'
+      - 'tests/test_video_qa_audio.py'
       - 'daily_report.py'
       - 'tests/test_daily_report.py'
       - '.github/workflows/quality-gate.yml'
@@ -24,5 +26,12 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_revenue_quality.py' -v
           python -m unittest discover -s tests -p 'test_daily_report.py' -v
+      - name: Ensure FFmpeg is available
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+          fi
+      - name: Verify audible, silent and missing-audio media
+        run: python -m unittest discover -s tests -p 'test_video_qa_audio.py' -v
       - name: Check Python syntax
         run: python -m compileall -q src/revenue_quality.py daily_report.py
