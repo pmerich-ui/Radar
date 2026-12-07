@@ -1,0 +1,66 @@
+import hashlib
+import json
+import shutil
+import subprocess
+import tempfile
+import unittest
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+from PIL import Image
+from src.product_campaign import produce
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+class CampaignTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.photo = self.root / "fixture.png"
+        Image.new("RGB", (600, 600), "#aaeecc").save(self.photo)
+        self.brief = dict(title="TEST FIXTURE", merchant="Test", product_url="https://example.com/item",
+                          affiliate_url="https://www.awin1.com/fixture", currency="CHF", price="19.90",
+                          swiss_delivery=True, checked_at=datetime.now(timezone.utc).isoformat(),
+                          photo=self.photo.name, photo_sha256=sha(self.photo),
+                          price_evidence="fixture", delivery_evidence="fixture", rights_evidence="fixture",
+                          affiliate_evidence="fixture")
+
+    def run_brief(self):
+        manifest = self.root / "manifest.json"
+        manifest.write_text(json.dumps(self.brief), encoding="utf-8")
+        return produce(manifest, self.root / "out")
+
+    def test_image_independent_of_audio(self):
+        r = self.run_brief()
+        self.assertEqual(r["status"], "IMAGE_AWAITING_REVIEW")
+        self.assertFalse(r["publishable"])
+        with Image.open(self.root / "out" / r["image"]) as image:
+            self.assertEqual(image.size, (1080, 1920))
+        self.assertEqual(self.run_brief(), r)
+
+    def test_missing_rights_blocks(self):
+        del self.brief["rights_evidence"]
+        with self.assertRaisesRegex(ValueError, "MISSING_RIGHTS_EVIDENCE"):
+            self.run_brief()
+
+    def test_stale_price_blocks(self):
+        self.brief["checked_at"] = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
+        with self.assertRaisesRegex(ValueError, "STALE_PRICE_EVIDENCE"):
+            self.run_brief()
+
+    def test_changed_asset_blocks(self):
+        self.brief["photo_sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "ASSET_HASH_MISMATCH"):
+            self.run_brief()
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
+    def test_video(self):
+        audio = self.root / "fixture.wav"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "2", str(audio)], check=True)
+        self.brief.update(audio=audio.name, audio_sha256=sha(audio), audio_rights_evidence="fixture")
+        r = self.run_brief()
+        self.assertEqual(r["status"], "AWAITING_INDEPENDENT_REVIEW", r)
+        self.assertFalse(r["publishable"])
