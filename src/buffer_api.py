@@ -1,6 +1,6 @@
 """Buffer API integration: discovery and explicitly gated scheduling.
 
-Never run a write without --publish, BUFFER_API_KEY and a valid public MP4 URL.
+Never run a write without --publish, verified local MP4 evidence and private durable state.
 The CLI defaults to read-only discovery. No token is printed.
 """
 from __future__ import annotations
@@ -52,7 +52,10 @@ def main() -> None:
     p.add_argument("--channel-id")
     p.add_argument("--date", help="YYYY-MM-DD, Switzerland local")
     p.add_argument("--time", help="HH:MM, Switzerland local")
-    p.add_argument("--video-url")
+    p.add_argument("--video-url", help="Legacy URL; no longer accepted for publication")
+    p.add_argument("--video", help="Local verified MP4")
+    p.add_argument("--receipt", help="Private verified media receipt")
+    p.add_argument("--private-db", help="Private persistent delivery database")
     p.add_argument("--caption")
     a = p.parse_args()
     if a.discover or not a.publish:
@@ -64,18 +67,13 @@ def main() -> None:
             result.append({"organization": org, "channels": call(q).get("channels", [])})
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return
-    if not all((a.channel_id, a.date, a.time, a.video_url, a.caption)):
-        p.error("Publishing requires --channel-id --date --time --video-url --caption")
-    due = to_utc(a.date, a.time)
-    validate_url(a.video_url)
-    payload = {"input": {"text": a.caption, "channelId": a.channel_id,
-        "schedulingType": "automatic", "mode": "customScheduled", "dueAt": due,
-        "assets": [{"video": {"url": a.video_url}}]}}
-    result = call(MUTATION, payload)
-    print(json.dumps(result, ensure_ascii=False, indent=2))
-    post = result.get("createPost", {})
-    if not post.get("post", {}).get("id"):
-        raise RuntimeError("Buffer did not confirm a scheduled post ID")
+    if not all((a.video, a.receipt, a.private_db)):
+        p.error("Publication now requires --video --receipt --private-db; use the verified direct Buffer asset uploader.")
+    from .buffer_delivery import deliver
+    result = deliver(a.video, a.receipt, a.private_db)
+    print(json.dumps(result, ensure_ascii=False))
+    if result.get("status") != "SCHEDULED":
+        raise RuntimeError("Buffer publication not confirmed; reconcile uncertain status before retrying")
 
 if __name__ == "__main__":
     main()
