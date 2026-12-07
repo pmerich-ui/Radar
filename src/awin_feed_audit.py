@@ -4,6 +4,7 @@ import collections
 import csv
 import gzip
 import json
+import math
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -30,7 +31,7 @@ def audit(path):
             except (ValueError, TypeError):
                 price = 0
             link = urlparse(row.get("aw_deep_link", ""))
-            if price <= 0 or not row.get("product_name") or link.scheme != "https" or link.hostname not in ("awin1.com", "www.awin1.com"):
+            if not math.isfinite(price) or price <= 0 or not row.get("product_name") or link.scheme != "https" or link.hostname not in ("awin1.com", "www.awin1.com"):
                 invalid += 1
     return {
         "total_rows": total,
