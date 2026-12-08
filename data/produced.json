@@ -83,6 +83,36 @@
       "sha256": "7f2aded550a294dd377454c3e4c70650df268d0965521b8fa5583493e393b4a9",
       "language": "de",
       "title": "ICH HABE 200 FRANKEN GESPART ..."
+    },
+    {
+      "id": "a43c5ff20cc9165ea8779022",
+      "sha256": "124e13fed08e32ab01348edaadefac6281a27f1938d600ca1c9963d0e1d616c3",
+      "language": "de",
+      "title": "Laptop kaufen? Diese Punkte zählen"
+    },
+    {
+      "id": "e76719ea1224323b68fb369d",
+      "sha256": "9832f41bd8557d68a2ac71b69f9b6fa739c9f4278f34ce1384accfd069583b5a",
+      "language": "en",
+      "title": "Earbuds: Three checks"
+    },
+    {
+      "id": "3db765cfa02d0894153c9256",
+      "sha256": "51ab94c1b5aaf956d40cc3448d3f07ae64eeec760c801bdc1ad38e2426f061fa",
+      "language": "de",
+      "title": "Kopfhörer: Nicht blind kaufen"
+    },
+    {
+      "id": "2c26420af3ebdec8c6877296",
+      "sha256": "76a0b4903dc14f5c7bcdc41c76c1a8aa2d8f02dbbe4219cfbf255dc80c74d861",
+      "language": "en",
+      "title": "Coffee machine deal?"
+    },
+    {
+      "id": "08008a25d1089095f8a93458",
+      "sha256": "89f28592551c6c162353af106da5d95a35f5f5f4cb76691b2eba2536c64f0051",
+      "language": "de",
+      "title": "Kaffeemaschine im Angebot?"
     }
   ]
 }
