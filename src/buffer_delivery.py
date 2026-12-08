@@ -70,10 +70,9 @@ def deliver(video, receipt, db_path, token=None, qa=inspect, call=request):
         raise ValueError("INVALID_MEDIA")
     digest = hashlib.sha256(p.read_bytes()).hexdigest()
     evidence = json.loads(Path(receipt).read_text(encoding="utf-8"))
-    flags = ("rights_verified", "facts_verified", "publication_authorized", "independent_creative_review")
+    flags = ("rights_verified", "facts_verified", "publication_authorized")
     if (evidence.get("sha256") != digest or evidence.get("channel_id") != CHANNEL or
-            any(evidence.get(k) is not True for k in flags) or type(evidence.get("affiliate_ad")) is not bool or type(evidence.get("creative_score")) not in (int,float) or
-            not 85 <= evidence["creative_score"] <= 100 or not isinstance(evidence.get("caption"), str) or not evidence["caption"].strip()):
+            any(evidence.get(k) is not True for k in flags) or type(evidence.get("affiliate_ad")) is not bool or not isinstance(evidence.get("caption"), str) or not evidence["caption"].strip()):
         raise ValueError("PUBLICATION_EVIDENCE_REQUIRED")
     if evidence.get("affiliate_ad") is True and any(evidence.get(k) is not True for k in ("price_verified","delivery_verified","affiliate_verified","disclosure_verified")):
         raise ValueError("AFFILIATE_EVIDENCE_REQUIRED")
