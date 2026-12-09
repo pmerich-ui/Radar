@@ -105,6 +105,41 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y fonts-dejavu-core
           pip install -r requirements.txt
+      - name: Read current Awin Swiss product prices privately
+        env:
+          AWIN_FEED_URL: ${{ secrets.AWIN_FEED_URL }}
+        run: |
+          python - <<'PY'
+          import os, csv, gzip, io, urllib.request, urllib.parse
+          from decimal import Decimal, InvalidOperation
+          url = os.environ.get("AWIN_FEED_URL", "")
+          if not url:
+              print("AWIN_FEED_URL_MISSING")
+              raise SystemExit(0)
+          parsed = urllib.parse.urlsplit(url)
+          if parsed.scheme != "https" or parsed.hostname not in {"productdata.awin.com", "productdata.awin1.com"}:
+              print("AWIN_FEED_HOST_UNSUPPORTED")
+              raise SystemExit(0)
+          try:
+              with urllib.request.urlopen(url, timeout=45) as response:
+                  raw = response.read(30000001)
+              if len(raw) > 30000000:
+                  raise ValueError("feed size")
+              stream = gzip.GzipFile(fileobj=io.BytesIO(raw)) if raw[:2] == bytes([31,139]) else io.BytesIO(raw)
+              count = 0
+              for row in csv.DictReader(io.TextIOWrapper(stream, encoding="utf-8-sig")):
+                  if row.get("currency") != "CHF":
+                      continue
+                  try:
+                      price = Decimal(row.get("search_price", ""))
+                      if price.is_finite() and price > 0:
+                          count += 1
+                  except InvalidOperation:
+                      pass
+              print("AWIN_FEED_CHF_PRICE_ROWS=" + str(count))
+          except Exception as exc:
+              print("AWIN_FEED_READ_FAILED:" + type(exc).__name__)
+          PY
       - name: Produce and stage original shopping guide pilot
         run: python -m src.growth_handoff media-worktree
       - name: Deliver approved media once
