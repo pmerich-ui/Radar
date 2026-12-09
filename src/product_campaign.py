@@ -78,8 +78,7 @@ def image_ad(brief, photo, price, target):
         if original.width < 400 or original.height < 400:
             raise ValueError("PRODUCT_PHOTO_TOO_SMALL")
         product = ImageOps.contain(original, (900, 820), method=Image.Resampling.LANCZOS)
-        if original.getchannel("A").getextrema()[0] == 255:
-            raise ValueError("TRANSPARENT_PRODUCT_CUTOUT_REQUIRED")
+        # Preserve opaque merchant photos on their original background.
         for yy in range(300,1180):
             t = (yy-300)/880
             draw.line((0,yy,1080,yy),fill=(int(9+12*t),int(38+45*t),int(48+35*t)))
