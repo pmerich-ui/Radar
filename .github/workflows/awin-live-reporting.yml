@@ -1,7 +1,7 @@
 name: Awin live reporting
 on:
   push:
-    branches: [dealradar-awin-reporting]
+    branches: [dealradar-awin-reporting, dealradar-awin-payment-fix]
   schedule:
     - cron: '35 6 * * *'
   workflow_dispatch:
