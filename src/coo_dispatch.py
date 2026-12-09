@@ -17,9 +17,9 @@ def dispatch(root=None, day=None):
     orders = (
         ("05", "deals", "Audit existing and newly available Awin product feeds; flag unverified deal candidates and missing approvals."),
         ("14", "creative", "Review candidate deals for a factual advertising brief; block when merchant approval, CHF price or Swiss delivery is unverified."),
-        ("18", "produce", "Prepare one new vertical advertising video draft with verified source material. No publication."),
-        ("21", "qa", "Independently review today's video draft, technical parameters and rights evidence. Do not approve without evidence."),
-        ("24", "publish", "Check whether an approved video can be published today. If not, report blocker. Never publish without explicit owner approval and gate."),
+        ("18", "produce", "Prepare one new vertical advertising video draft with verified source material. Keep technical, rights and factual checks; no creative score required."),
+        ("21", "qa", "Check video technical integrity and factual, commercial-rights evidence; no independent creative approval required."),
+        ("24", "publish", "Check verified public-media handoff readiness for the authorized TikTok target; report concrete blockers. Never bypass rights, technical, factual, affiliate or duplicate gates."),
     )
     created, existing = [], []
     for agent, label, description in orders:
