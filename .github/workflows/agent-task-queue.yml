@@ -146,6 +146,8 @@ jobs:
           except Exception as exc:
               print("AWIN_FEED_READ_FAILED:"+type(exc).__name__)
           PY
+      - name: Check individual feed products for campaign eligibility
+        run: python -m src.feed_campaign_check
       - name: Persist nonconfidential Swiss product price index
         run: |
           python - <<'PY'
