@@ -6,7 +6,9 @@ from collections import Counter
 from html.parser import HTMLParser
 from urllib.request import Request, build_opener
 from urllib.robotparser import RobotFileParser
-from .awin_promotions import collect, NoRedirect
+from .awin_promotions import collect, NoRedirect, valid_url
+from .awin_offer_enrichment import enrich
+import csv
 from .merchant_product_data import extract
 from .product_campaign import produce
 
@@ -52,6 +54,13 @@ def main(offers_snapshot=None):
     hosts.update(discovered)
     root = Path(os.getenv("RUNNER_TEMP","/tmp"))
     evidence = root / "merchant-evidence"
+    feed = root / "awin-products.csv"
+    product_links = {}
+    if feed.is_file():
+        with feed.open(encoding="utf-8-sig", newline="") as stream:
+            for row in csv.DictReader(stream):
+                if row.get("currency") == "CHF" and valid_url(row.get("aw_deep_link"), affiliate=True) and valid_url(row.get("merchant_deep_link")):
+                    product_links.setdefault((str(row.get("merchant_id")), row["merchant_deep_link"]), set()).add(row["aw_deep_link"])
     counts = {"offers":len(offers),"candidate_hosts":len(hosts), "robots_allowed":0,"pages":0,"products":0,"campaigns":0,"blocked":0}
     state_path = root / "merchant-progress.json"
     try:
@@ -64,6 +73,7 @@ def main(offers_snapshot=None):
     robots = {}
     errors = Counter()
     discovered_products = 0
+    verified_link_matches = 0
     seen = set()
     for offer in sorted(offers, key=lambda o: state.get(hashlib.sha256(o.get("url","").encode()).hexdigest(),0)):
         url = offer.get("url","")
@@ -101,8 +111,13 @@ def main(offers_snapshot=None):
                         found = extract(read(child,hosts),child)
                         discovered_products += len(found)
                         counts["products"] += len(found)
+                        advertiser = offer.get("advertiser") or {}
+                        merchant_id = str(advertiser.get("id") or advertiser.get("advertiserId") or "")
+                        links_for_product = product_links.get((merchant_id, child), set())
+                        if found and len(links_for_product) == 1:
+                            verified_link_matches += len(found)
                     except Exception as exc:
-                        errors[type(exc).__name__] += 1
+                        errors[type(exc).__name__ + (":" + str(exc.code) if hasattr(exc,"code") else "")] += 1
                         counts["blocked"] += 1
             counts["products"]+=len(products)
             for product in products:
@@ -123,7 +138,7 @@ def main(offers_snapshot=None):
             errors[type(exc).__name__] += 1
             counts["blocked"]+=1
     state_path.write_text(json.dumps(state,sort_keys=True))
-    print(json.dumps(dict(counts, tracked=len(state), restored=restored, discovered_products=discovered_products, errors=dict(errors))))
+    print(json.dumps(dict(counts, tracked=len(state), restored=restored, discovered_products=discovered_products, product_feed_link_matches=verified_link_matches, errors=dict(errors))))
 
 if __name__=="__main__":
     main()
