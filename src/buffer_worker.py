@@ -39,9 +39,14 @@ def git(root, *args):
                           capture_output=True, text=True, timeout=60)
 
 
-def persist(root, marker, status, digest):
+def persist(root, marker, status, digest, delivery=None):
     marker.parent.mkdir(parents=True, exist_ok=True)
-    marker.write_text(json.dumps({"sha256":digest,"status":status},indent=2)+"\n",encoding="utf-8")
+    record = {"sha256":digest,"status":status}
+    if delivery and status == "SCHEDULED":
+        for key in ("post_id", "asset_id", "due_at"):
+            if isinstance(delivery.get(key), str):
+                record[key] = delivery[key]
+    marker.write_text(json.dumps(record,indent=2)+"\n",encoding="utf-8")
     git(root,"add","--",str(marker.relative_to(root)))
     git(root,"-c","user.name=DealRadar delivery","-c","user.email=41898282+github-actions[bot]@users.noreply.github.com",
         "commit","-m",f"Delivery {status}: {digest[:12]}")
@@ -74,6 +79,7 @@ def run(root):
     # Non-force push is the durable lock. Concurrent workers must not call
     # Buffer if the remote branch moved or a previous attempt already exists.
     persist(root,marker,"CLAIMED",digest)
+    result = None
     try:
         with tempfile.TemporaryDirectory() as tmp:
             private_receipt=Path(tmp)/"receipt.json"
@@ -83,7 +89,7 @@ def run(root):
         status = "SCHEDULED" if result.get("status") == "SCHEDULED" else "RECONCILIATION_REQUIRED"
     except Exception:
         status = "RECONCILIATION_REQUIRED"
-    persist(root,marker,status,digest)
+    persist(root,marker,status,digest,result)
     return status
 
 
