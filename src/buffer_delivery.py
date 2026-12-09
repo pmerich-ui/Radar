@@ -35,6 +35,24 @@ def request(url, token, body, headers):
         return json.loads(response.read(2 * 1024 * 1024))
 
 
+def media_kind(path):
+    return {".mp4": ("video", "video/mp4"), ".png": ("image", "image/png"), ".jpg": ("image", "image/jpeg"), ".jpeg": ("image", "image/jpeg")}[Path(path).suffix.lower()]
+
+
+def image_qa(path):
+    from PIL import Image, ImageStat
+    try:
+        with Image.open(path) as im:
+            im.verify()
+        with Image.open(path) as im:
+            expected = "PNG" if Path(path).suffix.lower() == ".png" else "JPEG"
+            if im.format != expected or im.size != (1080, 1920):
+                return False
+            return max(ImageStat.Stat(im.convert("RGB")).stddev) > 2
+    except Exception:
+        return False
+
+
 def upload(video, token, call=request):
     path = Path(video)
     data = path.read_bytes()
@@ -44,16 +62,19 @@ def upload(video, token, call=request):
     result = call("https://uploads.buffer.com/uploads", token, data, {
         "Tus-Resumable":"1.0.0", "Content-Type":"application/offset+octet-stream",
         "Upload-Length":str(len(data)), "Upload-Metadata":"filename "+b64(path.name)+",organizationId "+b64(ORG)})
-    if result.get("status") != "ready" or result.get("type") != "video" or result.get("mimeType") != "video/mp4" or not result.get("id"):
+    kind, mime = media_kind(path)
+    if result.get("status") != "ready" or result.get("type") != kind or result.get("mimeType") != mime or not result.get("id"):
         raise ValueError("BUFFER_ASSET_NOT_READY")
     return str(result["id"])
 
 
-def schedule(asset_id, caption, token, call=request):
+def schedule(asset_id, caption, token, call=request, kind="video"):
+    if kind not in ("image", "video"):
+        raise ValueError("INVALID_MEDIA_KIND")
     # JSON string encoding is valid for GraphQL string literals. Enums and
     # target channel are fixed; never interpolate arbitrary GraphQL syntax.
     query = ('mutation { createPost(input: {text: '+json.dumps(caption, ensure_ascii=True)+
-             ', channelId: '+json.dumps(CHANNEL)+', schedulingType: automatic, mode: shareNow, assets: [{video: {id: '+
+             ', channelId: '+json.dumps(CHANNEL)+', schedulingType: automatic, mode: shareNow, assets: [{'+kind+': {id: '+
              json.dumps(asset_id)+'}}]}) { ... on PostActionSuccess { post { id dueAt } } ... on MutationError { message } } }')
     result = call("https://api.buffer.com", token, json.dumps({"query":query}).encode(), {"Content-Type":"application/json"})
     post = (result.get("data") or {}).get("createPost") or {}
@@ -73,7 +94,7 @@ def deliver(video, receipt, db_path, token=None, qa=inspect, call=request):
     if not ORG or not CHANNEL:
         raise ValueError("BUFFER_DESTINATION_NOT_CONFIGURED")
     p = Path(video)
-    if not p.is_file() or p.suffix.lower() != ".mp4" or not 0 < p.stat().st_size <= MAX_BYTES:
+    if not p.is_file() or p.suffix.lower() not in (".mp4", ".png", ".jpg", ".jpeg") or not 0 < p.stat().st_size <= MAX_BYTES:
         raise ValueError("INVALID_MEDIA")
     digest = hashlib.sha256(p.read_bytes()).hexdigest()
     evidence = json.loads(Path(receipt).read_text(encoding="utf-8"))
@@ -83,7 +104,8 @@ def deliver(video, receipt, db_path, token=None, qa=inspect, call=request):
         raise ValueError("PUBLICATION_EVIDENCE_REQUIRED")
     if evidence.get("affiliate_ad") is True and any(evidence.get(k) is not True for k in ("price_verified","delivery_verified","affiliate_verified","disclosure_verified")):
         raise ValueError("AFFILIATE_EVIDENCE_REQUIRED")
-    if qa(p).get("status") != "TECHNICAL_PASS":
+    kind, _ = media_kind(p)
+    if not (image_qa(p) if kind == "image" else qa(p).get("status") == "TECHNICAL_PASS"):
         raise ValueError("TECHNICAL_QA_REQUIRED")
     db = sqlite3.connect(db_path, timeout=10)
     try:
@@ -101,7 +123,7 @@ def deliver(video, receipt, db_path, token=None, qa=inspect, call=request):
         # reconciled against Buffer, never automatically retried.
         with db:
             db.execute("UPDATE buffer_delivery SET status='POST_REQUESTED' WHERE sha256=?",(digest,))
-        post = schedule(asset, evidence["caption"], token, call)
+        post = schedule(asset, evidence["caption"], token, call, kind=kind)
         with db:
             db.execute("UPDATE buffer_delivery SET status='SCHEDULED',post_id=?,due_at=? WHERE sha256=?",(post["id"],post["dueAt"],digest))
         return {"status":"SCHEDULED","asset_id":asset,"post_id":post["id"],"due_at":post["dueAt"],"published":False}

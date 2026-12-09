@@ -1,0 +1,37 @@
+name: Buffer image live verification
+on:
+  push:
+    branches: [dealradar-v15-image-delivery]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install Pillow
+      - name: Upload original test images only
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os, tempfile
+          from pathlib import Path
+          from PIL import Image, ImageDraw
+          from src import buffer_delivery as b
+          from src.buffer_worker import configure_destination
+          configure_destination()
+          with tempfile.TemporaryDirectory() as tmp:
+              for ext in ("png","jpg"):
+                  p=Path(tmp)/("dealradar-upload-test."+ext)
+                  im=Image.new("RGB",(1080,1920),"white")
+                  ImageDraw.Draw(im).rectangle((0,0,540,1920),fill="black")
+                  im.save(p)
+                  assert b.image_qa(p)
+                  assert b.upload(p,os.environ["BUFFER_API_KEY"])
+                  print("BUFFER_IMAGE_UPLOAD_VERIFIED_"+ext.upper())
+          PY
