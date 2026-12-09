@@ -5,6 +5,7 @@ from urllib.parse import urlsplit, urljoin
 from collections import Counter
 from html.parser import HTMLParser
 from urllib.request import Request, build_opener
+from urllib.error import HTTPError
 from urllib.robotparser import RobotFileParser
 from .awin_promotions import collect, NoRedirect, valid_url
 from .awin_offer_enrichment import enrich
@@ -20,9 +21,14 @@ def read(url, hosts):
     if not addresses or any(not ipaddress.ip_address(a[4][0]).is_global for a in addresses):
         raise ValueError("NON_PUBLIC_HOST")
     opener = build_opener(NoRedirect())
-    with opener.open(Request(url, headers={"User-Agent":"DealRadarProductResearch/1.0"}), timeout=8) as response:
-        data = response.read(2000001)
-    if len(data)>2000000:
+    try:
+        with opener.open(Request(url, headers={"User-Agent":"DealRadarProductResearch/1.0","Accept":"text/html,application/xhtml+xml,text/plain"}), timeout=8) as response:
+            data = response.read(8000001)
+    except HTTPError as exc:
+        if p.path == "/robots.txt" and exc.code in (404,410):
+            return "User-agent: *\nDisallow:"
+        raise
+    if len(data)>8000000:
         raise ValueError("BODY_TOO_LARGE")
     return data.decode("utf-8", errors="replace")
 
@@ -135,7 +141,7 @@ def main(offers_snapshot=None):
                 counts["campaigns"]+=1
             time.sleep(1)
         except Exception as exc:
-            errors[type(exc).__name__] += 1
+            errors[type(exc).__name__ + (":" + str(exc.code) if isinstance(exc,HTTPError) else ":" + str(exc) if isinstance(exc,ValueError) and str(exc) in ("HOST_NOT_AUTHORIZED","NON_PUBLIC_HOST","BODY_TOO_LARGE") else "")] += 1
             counts["blocked"]+=1
     state_path.write_text(json.dumps(state,sort_keys=True))
     print(json.dumps(dict(counts, tracked=len(state), restored=restored, discovered_products=discovered_products, product_feed_link_matches=verified_link_matches, errors=dict(errors))))
