@@ -22,10 +22,13 @@ def read(url, hosts):
         raise ValueError("BODY_TOO_LARGE")
     return data.decode("utf-8", errors="replace")
 
-def main():
+def main(offers_snapshot=None):
     hosts = set(os.getenv("AWIN_AUTHORIZED_MERCHANT_HOSTS","").lower().split(","))
     hosts.discard("")
-    summary, offers = collect(os.getenv("AWIN_PUBLISHER_ID","3142204"),os.getenv("AWIN_API_TOKEN",""))
+    if offers_snapshot is None:
+        summary, offers = collect(os.getenv("AWIN_PUBLISHER_ID","3142204").strip(),os.getenv("AWIN_API_TOKEN","").strip())
+    else:
+        summary, offers = offers_snapshot
     # Joined Awin offers are discovery candidates, not permission to reuse assets.
     discovered = {urlsplit(o["url"]).hostname for o in offers if o.get("url")}
     discovered.discard(None)
@@ -40,6 +43,7 @@ def main():
         state = {}
     now = time.time()
     state = {k:v for k,v in state.items() if isinstance(v,(int,float)) and now-v < 86400}
+    restored = len(state)
     robots = {}
     seen = set()
     for offer in sorted(offers, key=lambda o: state.get(hashlib.sha256(o.get("url","").encode()).hexdigest(),0)):
@@ -78,7 +82,7 @@ def main():
         except Exception:
             counts["blocked"]+=1
     state_path.write_text(json.dumps(state,sort_keys=True))
-    print(json.dumps(dict(counts, tracked=len(state))))
+    print(json.dumps(dict(counts, tracked=len(state), restored=restored)))
 
 if __name__=="__main__":
     main()
