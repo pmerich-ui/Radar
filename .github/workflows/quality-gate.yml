@@ -8,6 +8,8 @@ on:
       - 'tests/test_buffer_worker.py'
       - 'src/buffer_delivery.py'
       - 'tests/test_buffer_delivery.py'
+      - 'src/agent_queue.py'
+      - 'tests/test_awin_queue_integration.py'
       - 'src/awin_promotions.py'
       - 'tests/test_awin_promotions.py'
       - 'src/v10_queue.py'
@@ -51,6 +53,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_v10_queue.py' -v
       - name: Test Swiss promotion fallback without external calls
         run: python -m unittest discover -s tests -p 'test_awin_promotions.py' -v
+      - name: Test Awin queue integration
+        run: python -m unittest discover -s tests -p 'test_awin_queue_integration.py' -v
       - name: Test Buffer delivery and ambiguous-publish protection
         run: python -m unittest discover -s tests -p 'test_buffer_delivery.py' -v
       - name: Test durable hourly delivery locks
