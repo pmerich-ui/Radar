@@ -115,6 +115,7 @@ jobs:
           import os, csv, gzip, io, urllib.request, urllib.parse
           from decimal import Decimal, InvalidOperation
           url = os.environ.get("AWIN_FEED_URL", "")
+          print("AWIN_DATAFEED_KEY_CONFIGURED="+str(bool(os.environ.get("AWIN_DATAFEED_KEY"))))
           if not url and os.environ.get("AWIN_DATAFEED_KEY"):
               from urllib.request import build_opener, Request
               from src.awin_promotions import NoRedirect
