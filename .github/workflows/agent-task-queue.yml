@@ -146,6 +146,38 @@ jobs:
           except Exception as exc:
               print("AWIN_FEED_READ_FAILED:"+type(exc).__name__)
           PY
+      - name: Persist nonconfidential Swiss product price index
+        run: |
+          python - <<'PY'
+          import csv, sqlite3, hashlib, os, time
+          from pathlib import Path
+          from decimal import Decimal
+          feed = Path(os.environ["RUNNER_TEMP"])/"awin-products.csv"
+          if feed.is_file():
+              db = Path("media-worktree/state/swiss-product-index.sqlite")
+              db.parent.mkdir(parents=True,exist_ok=True)
+              with sqlite3.connect(db) as conn:
+                  conn.execute("CREATE TABLE IF NOT EXISTS products (id_hash TEXT PRIMARY KEY, price_chf TEXT NOT NULL, stock TEXT, observed_at INTEGER NOT NULL)")
+                  conn.execute("DELETE FROM products")
+                  with feed.open(encoding="utf-8",newline="") as stream:
+                      for row in csv.DictReader(stream):
+                          if not row.get("aw_product_id"): continue
+                          key = hashlib.sha256((str(row.get("merchant_id",""))+":"+row["aw_product_id"]).encode()).hexdigest()
+                          stock = row.get("in_stock","").lower()
+                          conn.execute("INSERT OR REPLACE INTO products VALUES (?,?,?,?)",(key,str(Decimal(row["search_price"])),stock if stock in ("1","0","true","false","yes","no") else "",int(time.time())))
+                  if conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok": raise RuntimeError("INDEX_INTEGRITY_FAILED")
+                  print("AWIN_PRODUCT_INDEX_SAVED="+str(conn.execute("SELECT count(*) FROM products").fetchone()[0]))
+          PY
+          cd media-worktree
+          if [ -f state/swiss-product-index.sqlite ]; then
+            git config user.name 'dealradar-agent-bot'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add state/swiss-product-index.sqlite
+            if ! git diff --cached --quiet; then
+              git commit -m 'Persist Swiss product price index'
+              git push origin HEAD:dealradar-media
+            fi
+          fi
       - name: Discover authorized Awin merchants and promotions via API
         env:
           AWIN_API_TOKEN: ${{ secrets.AWIN_API_TOKEN }}
