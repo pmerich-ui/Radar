@@ -35,7 +35,7 @@ class CampaignTest(unittest.TestCase):
 
     def test_image_independent_of_audio(self):
         r = self.run_brief()
-        self.assertEqual(r["status"], "IMAGE_AWAITING_REVIEW")
+        self.assertEqual(r["status"], "IMAGE_EVIDENCE_PENDING")
         self.assertFalse(r["publishable"])
         with Image.open(self.root / "out" / r["image"]) as image:
             self.assertEqual(image.size, (1080, 1920))
@@ -62,5 +62,7 @@ class CampaignTest(unittest.TestCase):
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "2", str(audio)], check=True)
         self.brief.update(audio=audio.name, audio_sha256=sha(audio), audio_rights_evidence="fixture")
         r = self.run_brief()
-        self.assertEqual(r["status"], "AWAITING_INDEPENDENT_REVIEW", r)
+        self.assertEqual(r["status"], "EXTERNAL_EVIDENCE_PENDING", r)
         self.assertFalse(r["publishable"])
+        self.assertNotIn("creative_85_plus", r.get("requires", []))
+        self.assertIn("affiliate_tracking_review", r.get("requires", []))

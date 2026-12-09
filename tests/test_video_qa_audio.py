@@ -28,6 +28,10 @@ class MediaQA(unittest.TestCase):
                     result = inspect(file)
                     self.assertEqual(result["status"], expected, result)
                     self.assertFalse(result["publishable"])
+                    if name == "audible":
+                        self.assertNotIn("owner_approval", result["requires"])
+                        self.assertNotIn("visual_review", result["requires"])
+                        self.assertIn("rights", result["requires"])
 
     def test_missing_file(self):
         self.assertEqual(inspect("/not-a-real-file.mp4")["status"], "BLOCKED")

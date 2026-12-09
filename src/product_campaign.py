@@ -1,4 +1,4 @@
-"""Render real product photos into review-only Swiss affiliate campaign media.
+"""Render evidence-gated Swiss affiliate campaign drafts from real product photos.
 
 Inputs must be supplied by the authorized research/rights workflow. This module
 does not verify external claims or approve publication; it refuses absent evidence.
@@ -116,7 +116,7 @@ def produce(manifest, output):
     image_ad(brief, photo, price, png)
     if audio is None:
         result = {"id": key, "image": png.name, "image_sha256": _digest(png), "video": None,
-                  "status": "IMAGE_AWAITING_REVIEW", "video_status": "AUDIO_EVIDENCE_MISSING", "publishable": False}
+                  "status": "IMAGE_EVIDENCE_PENDING", "video_status": "AUDIO_EVIDENCE_MISSING", "publishable": False}
         report.write_text(json.dumps(result, indent=2), encoding="utf-8")
         return result
     # Photo remains faithful to the underlying real asset. Audio is a supplied,
@@ -129,9 +129,9 @@ def produce(manifest, output):
     qa = inspect(mp4)
     result = {"id": key, "image": png.name, "video": mp4.name, "image_sha256": _digest(png),
               "video_sha256": _digest(mp4), "technical_qa": qa,
-              "status": "AWAITING_INDEPENDENT_REVIEW" if qa["status"] == "TECHNICAL_PASS" else "BLOCKED",
+              "status": "EXTERNAL_EVIDENCE_PENDING" if qa["status"] == "TECHNICAL_PASS" else "BLOCKED",
               "publishable": False, "requires": ["external_price_recheck", "independent_rights_review",
-              "affiliate_tracking_review", "creative_85_plus", "provider_approval"]}
+              "affiliate_tracking_review", "platform_publication_capability"]}
     report.write_text(json.dumps(result, indent=2), encoding="utf-8")
     return result
 
