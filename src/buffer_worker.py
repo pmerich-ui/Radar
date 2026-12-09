@@ -55,6 +55,10 @@ def persist(root, marker, status, digest, delivery=None):
 
 def run(root):
     root = Path(root).resolve()
+    # Known provider cooldown; production runs before this worker.
+    pause_until = datetime(2026, 12, 10, 14, 28, 46, tzinfo=timezone.utc)
+    if datetime.now(timezone.utc) < pause_until:
+        return "TIKTOK_PROVIDER_COOLDOWN"
     video, receipt = root/"ready/video.mp4",root/"ready/receipt.json"
     if not video.is_file() or not receipt.is_file():
         return "NO_APPROVED_MEDIA"
