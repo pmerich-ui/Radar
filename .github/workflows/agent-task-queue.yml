@@ -135,6 +135,7 @@ jobs:
               print("AWIN_FEED_URL_MISSING")
               raise SystemExit(0)
           print("AWIN_DIRECT_FEED_CONFIGURED="+str(bool(os.environ.get("AWIN_FEED_URL"))))
+          url = url.strip()
           parsed = urllib.parse.urlsplit(url)
           if parsed.scheme != "https" or parsed.hostname not in {"productdata.awin.com", "productdata.awin1.com"}:
               print("AWIN_FEED_HOST_UNSUPPORTED")
@@ -165,7 +166,7 @@ jobs:
                       pass
               print("AWIN_FEED_CHF_PRICE_ROWS=" + str(count))
           except Exception as exc:
-              print("AWIN_FEED_READ_FAILED:" + type(exc).__name__)
+              print("AWIN_FEED_READ_FAILED:" + type(exc).__name__ + (":" + str(exc) if str(exc) in ("feed size", "expanded feed size") else ":" + str(exc.code) if hasattr(exc,"code") else ":INVALID_URL_OR_DATA" if isinstance(exc,ValueError) else ""))
           PY
       - name: Discover authorized Awin merchants and promotions via API
         env:
