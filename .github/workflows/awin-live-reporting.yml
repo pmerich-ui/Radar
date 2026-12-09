@@ -1,0 +1,27 @@
+name: Awin live reporting
+on:
+  push:
+    branches: [dealradar-awin-reporting]
+  schedule:
+    - cron: '35 6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reporting:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Read Awin reports
+        env:
+          AWIN_API_TOKEN: ${{ secrets.AWIN_API_TOKEN }}
+          AWIN_PAT: ${{ secrets.AWIN_PAT }}
+          AWIN_PUBLISHER_ID: ${{ vars.AWIN_PUBLISHER_ID }}
+          AWIN_REPORT_PATH: ${{ runner.temp }}/awin-report.json
+        run: python -m src.awin_live_reporting
+      - name: Remove private report
+        if: always()
+        run: rm -f "${{ runner.temp }}/awin-report.json"
