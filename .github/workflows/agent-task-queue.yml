@@ -155,8 +155,6 @@ jobs:
           AWIN_PUBLISHER_ID: '3142204'
         run: |
           python -m src.awin_api_fallback --out "$RUNNER_TEMP/awin-merchants.json" || echo AWIN_MERCHANT_DISCOVERY_BLOCKED
-          python -m src.awin_promotions --out "$RUNNER_TEMP/awin-promotions.json" || echo AWIN_PROMOTION_DISCOVERY_BLOCKED
-          python -m src.awin_offer_enrichment
       - name: Restore durable merchant progress from media branch
         run: |
           python - <<'PY'
@@ -175,7 +173,18 @@ jobs:
           AWIN_API_TOKEN: ${{ secrets.AWIN_API_TOKEN }}
           AWIN_PUBLISHER_ID: '3142204'
           AWIN_AUTHORIZED_MERCHANT_HOSTS: ${{ vars.AWIN_AUTHORIZED_MERCHANT_HOSTS }}
-        run: python -m src.merchant_campaign_runner
+        run: |
+          python - <<'PY'
+          import os, json
+          from src.awin_promotions import collect
+          from src import awin_offer_enrichment, merchant_campaign_runner
+          snapshot = collect(os.environ["AWIN_PUBLISHER_ID"].strip(), os.environ["AWIN_API_TOKEN"].strip())
+          print(json.dumps(snapshot[0]))
+          if snapshot[0]["status"] != "CANDIDATES_FOUND":
+              raise SystemExit("AWIN_SNAPSHOT_UNAVAILABLE")
+          awin_offer_enrichment.main(snapshot)
+          merchant_campaign_runner.main(snapshot)
+          PY
       - name: Persist durable merchant progress
         run: |
           python - <<'PY'
