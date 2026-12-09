@@ -17,6 +17,10 @@ class WorkerTest(unittest.TestCase):
         self.env.start();self.addCleanup(self.env.stop)
         destination=patch("src.buffer_worker.configure_destination")
         destination.start();self.addCleanup(destination.stop)
+        incident=patch("src.buffer_worker.KNOWN_COOLDOWN_UNTIL",datetime(2000,1,1,tzinfo=timezone.utc))
+        incident.start();self.addCleanup(incident.stop)
+        history=patch("src.buffer_worker.reconcile_cooldown",return_value=False)
+        self.history=history.start();self.addCleanup(history.stop)
 
     def ready(self):
         (self.root/"ready").mkdir()
@@ -52,6 +56,20 @@ class WorkerTest(unittest.TestCase):
         self.ready()
         with patch("src.buffer_worker.persist",side_effect=RuntimeError("push refused")),patch("src.buffer_worker.deliver") as delivery:
             with self.assertRaises(RuntimeError):run(self.root)
+            delivery.assert_not_called()
+
+    def test_history_failure_blocks_delivery(self):
+        self.ready()
+        self.history.side_effect=RuntimeError("unavailable")
+        with patch("src.buffer_worker.deliver") as delivery:
+            self.assertEqual(run(self.root),"PROVIDER_HISTORY_UNVERIFIED")
+            delivery.assert_not_called()
+
+    def test_history_limit_blocks_delivery(self):
+        self.ready()
+        self.history.return_value=True
+        with patch("src.buffer_worker.deliver") as delivery:
+            self.assertEqual(run(self.root),"TIKTOK_PROVIDER_COOLDOWN")
             delivery.assert_not_called()
 
     def test_confirmed_schedule_after_claim(self):
