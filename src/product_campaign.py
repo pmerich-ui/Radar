@@ -106,6 +106,14 @@ def image_ad(brief, photo, price, target):
     draw.text((78, 1630), "Angebot ansehen", font=bold(52), fill="white")
     draw.text((78, 1770), "Werbung | Affiliate-Link", font=regular(36), fill="white")
     canvas.save(target)
+    with Image.open(target) as rendered:
+        rendered.verify()
+    with Image.open(target) as rendered:
+        rendered.load()
+        if rendered.format != "PNG" or rendered.size != (1080, 1920) or rendered.mode != "RGB":
+            raise ValueError("IMAGE_TECHNICAL_QA_FAILED")
+        if all(lo == hi for lo, hi in rendered.getextrema()):
+            raise ValueError("IMAGE_BLANK")
 
 
 def produce(manifest, output):
