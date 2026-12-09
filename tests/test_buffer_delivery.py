@@ -19,7 +19,7 @@ class BufferDeliveryTest(unittest.TestCase):
         self.receipt = self.root / "receipt.json"
         self.evidence = {"sha256":hashlib.sha256(b"fixture").hexdigest(),"channel_id":CHANNEL,
                          "rights_verified":True,"facts_verified":True,"publication_authorized":True,
-                         "independent_creative_review":True,"creative_score":90,"caption":"Fixture only","affiliate_ad":False}
+                         "caption":"Fixture only","affiliate_ad":False}
         self.calls = []
         self.addCleanup(patch.stopall)
         patch("src.buffer_delivery.ORG", "org-fixture").start()
@@ -41,6 +41,18 @@ class BufferDeliveryTest(unittest.TestCase):
         self.assertEqual(self.run_delivery()["status"],"SCHEDULED")
         self.assertTrue(self.run_delivery()["duplicate_prevented"])
         self.assertEqual(len(self.calls),2)
+
+    def test_creative_score_not_required_but_security_gates_remain(self):
+        self.evidence["creative_score"] = 0
+        self.evidence["independent_creative_review"] = False
+        self.assertEqual(self.run_delivery()["status"], "SCHEDULED")
+        self.assertEqual(len(self.calls), 2)
+
+    def test_affiliate_facts_required(self):
+        self.evidence["affiliate_ad"] = True
+        with self.assertRaisesRegex(ValueError, "AFFILIATE_EVIDENCE_REQUIRED"):
+            self.run_delivery()
+        self.assertFalse(self.calls)
 
     def test_missing_rights_blocks(self):
         self.evidence["rights_verified"] = False
