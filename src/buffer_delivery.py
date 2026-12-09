@@ -49,7 +49,7 @@ def schedule(asset_id, caption, token, call=request):
     # JSON string encoding is valid for GraphQL string literals. Enums and
     # target channel are fixed; never interpolate arbitrary GraphQL syntax.
     query = ('mutation { createPost(input: {text: '+json.dumps(caption, ensure_ascii=True)+
-             ', channelId: '+json.dumps(CHANNEL)+', schedulingType: automatic, mode: addToQueue, assets: [{video: {id: '+
+             ', channelId: '+json.dumps(CHANNEL)+', schedulingType: automatic, mode: shareNow, assets: [{video: {id: '+
              json.dumps(asset_id)+'}}]}) { ... on PostActionSuccess { post { id dueAt } } ... on MutationError { message } } }')
     result = call("https://api.buffer.com", token, json.dumps({"query":query}).encode(), {"Content-Type":"application/json"})
     post = (result.get("data") or {}).get("createPost") or {}
