@@ -75,6 +75,16 @@ def run(root):
     marker = root/"delivery-locks"/(digest+".json")
     if marker.exists():
         return "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY"
+    cooldown = root/"state/tiktok-cooldown.json"
+    if cooldown.exists():
+        try:
+            until = datetime.fromisoformat(json.loads(cooldown.read_text())["until"])
+            if until.tzinfo is None:
+                return "COOLDOWN_STATE_INVALID"
+            if datetime.now(timezone.utc) < until:
+                return "TIKTOK_PROVIDER_COOLDOWN"
+        except (ValueError, KeyError, TypeError, OSError):
+            return "COOLDOWN_STATE_INVALID"
     configure_destination()
     # Non-force push is the durable lock. Concurrent workers must not call
     # Buffer if the remote branch moved or a previous attempt already exists.
@@ -87,6 +97,11 @@ def run(root):
             private_receipt.write_text(json.dumps(evidence),encoding="utf-8")
             result = deliver(video,private_receipt,Path(tmp)/"state.sqlite")
         status = "SCHEDULED" if result.get("status") == "SCHEDULED" else "RECONCILIATION_REQUIRED"
+    except buffer_delivery.ProviderCooldown:
+        cooldown.parent.mkdir(parents=True, exist_ok=True)
+        cooldown.write_text(json.dumps({"until": (datetime.now(timezone.utc)+timedelta(hours=24)).isoformat()}))
+        git(root,"add","--",str(cooldown.relative_to(root)))
+        status = "RECONCILIATION_REQUIRED"
     except Exception:
         status = "RECONCILIATION_REQUIRED"
     persist(root,marker,status,digest,result)

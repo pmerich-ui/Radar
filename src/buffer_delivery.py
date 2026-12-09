@@ -18,6 +18,10 @@ CHANNEL = os.getenv("BUFFER_CHANNEL_ID", "")
 MAX_BYTES = 100 * 1024 * 1024
 
 
+class ProviderCooldown(ValueError):
+    pass
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -53,6 +57,9 @@ def schedule(asset_id, caption, token, call=request):
              json.dumps(asset_id)+'}}]}) { ... on PostActionSuccess { post { id dueAt } } ... on MutationError { message } } }')
     result = call("https://api.buffer.com", token, json.dumps({"query":query}).encode(), {"Content-Type":"application/json"})
     post = (result.get("data") or {}).get("createPost") or {}
+    message = str(post.get("message", "")).lower()
+    if ("24 hours" in message or "rate limit" in message or "large number of posts" in message):
+        raise ProviderCooldown("PROVIDER_COOLDOWN")
     post = post.get("post") or {}
     if not post.get("id"):
         raise ValueError("BUFFER_POST_NOT_CONFIRMED")
