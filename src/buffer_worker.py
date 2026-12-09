@@ -83,9 +83,13 @@ def persist(root, marker, status, digest, delivery=None):
 
 def run(root):
     root = Path(root).resolve()
-    video, receipt = root/"ready/video.mp4",root/"ready/receipt.json"
-    if not video.is_file() or not receipt.is_file():
+    receipt = root/"ready/receipt.json"
+    candidates = [root/"ready"/name for name in ("video.mp4", "image.png", "image.jpg", "image.jpeg") if (root/"ready"/name).is_file()]
+    if not candidates or not receipt.is_file():
         return "NO_APPROVED_MEDIA"
+    if len(candidates) != 1:
+        return "AMBIGUOUS_READY_MEDIA"
+    video = candidates[0]
     if not os.getenv("BUFFER_API_KEY"):
         return "BUFFER_CONFIGURATION_MISSING"
     if not video.resolve().is_relative_to(root) or not receipt.resolve().is_relative_to(root):
