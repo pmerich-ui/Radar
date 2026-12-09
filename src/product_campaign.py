@@ -38,7 +38,7 @@ def _https(value):
 def validate(brief, root, now=None):
     now = now or datetime.now(timezone.utc)
     for field in ("title", "merchant", "product_url", "affiliate_url", "checked_at", "price_evidence",
-                  "delivery_evidence", "rights_evidence", "affiliate_evidence", "photo", "photo_sha256"):
+                  "delivery_evidence", "rights_evidence", "affiliate_evidence"):
         if not isinstance(brief.get(field), str) or not brief[field].strip():
             raise ValueError("MISSING_" + field.upper())
     if not all(_https(brief[k]) for k in ("product_url", "affiliate_url")):
@@ -58,7 +58,12 @@ def validate(brief, root, now=None):
         raise ValueError("INVALID_PRICE") from None
     if len(brief["title"]) > 150 or len(brief["merchant"]) > 60:
         raise ValueError("TEXT_TOO_LONG")
-    photo = _local_asset(root, brief["photo"], brief["photo_sha256"])
+    if brief.get("visual_mode") == "original_typography":
+        if brief.get("photo") or brief.get("photo_sha256") or brief["rights_evidence"] != "original_typography_no_third_party_assets":
+            raise ValueError("INVALID_ORIGINAL_GRAPHICS_EVIDENCE")
+        photo = None
+    else:
+        photo = _local_asset(root, brief.get("photo", ""), brief.get("photo_sha256"))
     audio = None
     if all(isinstance(brief.get(k), str) and brief[k].strip() for k in ("audio", "audio_sha256", "audio_rights_evidence")):
         audio = _local_asset(root, brief["audio"], brief["audio_sha256"])
@@ -73,21 +78,27 @@ def image_ad(brief, photo, price, target):
     regular = lambda size: ImageFont.truetype(base + ".ttf", size)
     draw.text((78, 110), "DEALRADAR SCHWEIZ", font=bold(48), fill="#58e4c7")
     draw.text((78, 200), "ANGEBOT IM CHECK", font=regular(42), fill="white")
-    with Image.open(photo) as original:
-        original = ImageOps.exif_transpose(original).convert("RGBA")
-        if original.width < 400 or original.height < 400:
-            raise ValueError("PRODUCT_PHOTO_TOO_SMALL")
-        product = ImageOps.contain(original, (900, 820), method=Image.Resampling.LANCZOS)
-        # Preserve opaque merchant photos on their original background.
-        for yy in range(300,1180):
-            t = (yy-300)/880
-            draw.line((0,yy,1080,yy),fill=(int(9+12*t),int(38+45*t),int(48+35*t)))
-        draw.ellipse((150,1010,930,1160),fill="#102c36")
-        shadow = Image.new("RGBA",canvas.size)
-        sd = ImageDraw.Draw(shadow)
-        sd.ellipse((230,1040,850,1120),fill=(0,0,0,150))
-        canvas.paste(shadow.filter(ImageFilter.GaussianBlur(25)),(0,0),shadow.filter(ImageFilter.GaussianBlur(25)))
-        canvas.paste(product, ((1080-product.width)//2, 340+(820-product.height)//2),product)
+    if photo is None:
+        draw.rounded_rectangle((78,340,1002,1150),radius=48,fill="#123e4b")
+        draw.text((130,480),"SHOPPING",font=bold(105),fill="white")
+        draw.text((130,620),"TIPP",font=bold(170),fill="#58e4c7")
+        draw.text((130,900),"Preis in CHF",font=regular(55),fill="white")
+    else:
+        with Image.open(photo) as original:
+            original = ImageOps.exif_transpose(original).convert("RGBA")
+            if original.width < 400 or original.height < 400:
+                raise ValueError("PRODUCT_PHOTO_TOO_SMALL")
+            product = ImageOps.contain(original, (900, 820), method=Image.Resampling.LANCZOS)
+            # Preserve opaque merchant photos on their original background.
+            for yy in range(300,1180):
+                t = (yy-300)/880
+                draw.line((0,yy,1080,yy),fill=(int(9+12*t),int(38+45*t),int(48+35*t)))
+            draw.ellipse((150,1010,930,1160),fill="#102c36")
+            shadow = Image.new("RGBA",canvas.size)
+            sd = ImageDraw.Draw(shadow)
+            sd.ellipse((230,1040,850,1120),fill=(0,0,0,150))
+            canvas.paste(shadow.filter(ImageFilter.GaussianBlur(25)),(0,0),shadow.filter(ImageFilter.GaussianBlur(25)))
+            canvas.paste(product, ((1080-product.width)//2, 340+(820-product.height)//2),product)
     y = 1210
     line = ""
     for word in brief["title"].split():
