@@ -49,7 +49,7 @@ def inspect(path):
         return {"status": "TECHNICAL_PASS", "reason": "VIDEO_AND_AUDIO_CHECKED",
                 "duration_seconds": duration, "mean_db": mean_db, "peak_db": peak_db,
                 "silent_seconds": silent_seconds, "publishable": False,
-                "requires": ["visual_review", "rights", "facts", "owner_approval"]}
+                "requires": ["rights", "facts", "affiliate_attribution_if_applicable", "advertising_disclosure_if_applicable"]}
     except (OSError, ValueError, KeyError, StopIteration, subprocess.SubprocessError, ZeroDivisionError):
         return blocked("MEDIA_PROBE_OR_DECODE_FAILED")
 
