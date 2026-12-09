@@ -78,8 +78,7 @@ def image_ad(brief, photo, price, target):
         if original.width < 400 or original.height < 400:
             raise ValueError("PRODUCT_PHOTO_TOO_SMALL")
         product = ImageOps.contain(original, (900, 820), method=Image.Resampling.LANCZOS)
-        if original.getchannel("A").getextrema()[0] == 255:
-            raise ValueError("TRANSPARENT_PRODUCT_CUTOUT_REQUIRED")
+        # Preserve opaque merchant photos on their original background.
         for yy in range(300,1180):
             t = (yy-300)/880
             draw.line((0,yy,1080,yy),fill=(int(9+12*t),int(38+45*t),int(48+35*t)))
@@ -107,6 +106,14 @@ def image_ad(brief, photo, price, target):
     draw.text((78, 1630), "Angebot ansehen", font=bold(52), fill="white")
     draw.text((78, 1770), "Werbung | Affiliate-Link", font=regular(36), fill="white")
     canvas.save(target)
+    with Image.open(target) as rendered:
+        rendered.verify()
+    with Image.open(target) as rendered:
+        rendered.load()
+        if rendered.format != "PNG" or rendered.size != (1080, 1920) or rendered.mode != "RGB":
+            raise ValueError("IMAGE_TECHNICAL_QA_FAILED")
+        if all(lo == hi for lo, hi in rendered.getextrema()):
+            raise ValueError("IMAGE_BLANK")
 
 
 def produce(manifest, output):
