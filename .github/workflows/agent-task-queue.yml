@@ -126,6 +126,14 @@ jobs:
               if len(raw) > 30000000:
                   raise ValueError("feed size")
               stream = gzip.GzipFile(fileobj=io.BytesIO(raw)) if raw[:2] == bytes([31,139]) else io.BytesIO(raw)
+              import pathlib, shutil
+              target = pathlib.Path(os.environ["RUNNER_TEMP"]) / "awin-products.csv"
+              with target.open("wb") as out:
+                  data = stream.read(60000001)
+                  if len(data) > 60000000:
+                      raise ValueError("expanded feed size")
+                  out.write(data)
+              stream = io.BytesIO(data)
               count = 0
               for row in csv.DictReader(io.TextIOWrapper(stream, encoding="utf-8-sig")):
                   if row.get("currency") != "CHF":
@@ -147,6 +155,7 @@ jobs:
         run: |
           python -m src.awin_api_fallback --out "$RUNNER_TEMP/awin-merchants.json" || echo AWIN_MERCHANT_DISCOVERY_BLOCKED
           python -m src.awin_promotions --out "$RUNNER_TEMP/awin-promotions.json" || echo AWIN_PROMOTION_DISCOVERY_BLOCKED
+          python -m src.awin_offer_enrichment
       - name: Produce and stage original shopping guide pilot
         run: python -m src.growth_handoff media-worktree
       - name: Deliver approved media once
