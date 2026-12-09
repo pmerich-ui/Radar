@@ -42,8 +42,11 @@ def enrich(offers, feed_rows):
             counts["product_matches"] += 1
     return dict(counts), matched
 
-def main():
-    summary, offers = collect(os.getenv("AWIN_PUBLISHER_ID", "3142204"), os.getenv("AWIN_API_TOKEN", ""))
+def main(offers_snapshot=None):
+    if offers_snapshot is None:
+        summary, offers = collect(os.getenv("AWIN_PUBLISHER_ID","3142204").strip(),os.getenv("AWIN_API_TOKEN","").strip())
+    else:
+        summary, offers = offers_snapshot
     feed = Path(os.getenv("RUNNER_TEMP", "/tmp")) / "awin-products.csv"
     rows = []
     if feed.is_file():
