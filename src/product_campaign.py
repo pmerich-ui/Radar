@@ -13,7 +13,7 @@ import re
 import subprocess
 from urllib.parse import urlsplit
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageFilter
 from .video_qa_agent import inspect
 
 
@@ -74,11 +74,21 @@ def image_ad(brief, photo, price, target):
     draw.text((78, 110), "DEALRADAR SCHWEIZ", font=bold(48), fill="#58e4c7")
     draw.text((78, 200), "ANGEBOT IM CHECK", font=regular(42), fill="white")
     with Image.open(photo) as original:
-        original = ImageOps.exif_transpose(original).convert("RGB")
+        original = ImageOps.exif_transpose(original).convert("RGBA")
         if original.width < 400 or original.height < 400:
             raise ValueError("PRODUCT_PHOTO_TOO_SMALL")
         product = ImageOps.contain(original, (900, 820), method=Image.Resampling.LANCZOS)
-        canvas.paste(product, ((1080-product.width)//2, 340+(820-product.height)//2))
+        if original.getchannel("A").getextrema()[0] == 255:
+            raise ValueError("TRANSPARENT_PRODUCT_CUTOUT_REQUIRED")
+        for yy in range(300,1180):
+            t = (yy-300)/880
+            draw.line((0,yy,1080,yy),fill=(int(9+12*t),int(38+45*t),int(48+35*t)))
+        draw.ellipse((150,1010,930,1160),fill="#102c36")
+        shadow = Image.new("RGBA",canvas.size)
+        sd = ImageDraw.Draw(shadow)
+        sd.ellipse((230,1040,850,1120),fill=(0,0,0,150))
+        canvas.paste(shadow.filter(ImageFilter.GaussianBlur(25)),(0,0),shadow.filter(ImageFilter.GaussianBlur(25)))
+        canvas.paste(product, ((1080-product.width)//2, 340+(820-product.height)//2),product)
     y = 1210
     line = ""
     for word in brief["title"].split():
