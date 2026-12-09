@@ -1,0 +1,35 @@
+name: Buffer cooldown live verification
+on:
+  push:
+    branches: [dealradar-v14-cooldown-reconcile]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify exact provider history query without mutation
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+        run: |
+          python - <<'PY'
+          import json
+          from src.buffer_api import call
+          org="6aeccbd04fd516ebbbb34ca0"
+          channel="6b165be45ead0a865d40cec8"
+          query = """query { posts(input: {organizationId: %s, filter: {channelIds: [%s], status: [error]}}, first: 100) { edges { node { id status dueAt createdAt error { message } } } pageInfo { hasNextPage } } }""" % (json.dumps(org), json.dumps(channel))
+          try:
+              data=call(query)["posts"]
+              assert isinstance(data["edges"],list)
+              assert data["pageInfo"]["hasNextPage"] is False
+              print("BUFFER_HISTORY_LIVE_VERIFIED",len(data["edges"]))
+          except Exception as exc:
+              print("BUFFER_HISTORY_LIVE_FAILED",type(exc).__name__)
+              raise SystemExit(1)
+          PY
