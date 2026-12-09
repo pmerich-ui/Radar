@@ -157,23 +157,45 @@ jobs:
           python -m src.awin_api_fallback --out "$RUNNER_TEMP/awin-merchants.json" || echo AWIN_MERCHANT_DISCOVERY_BLOCKED
           python -m src.awin_promotions --out "$RUNNER_TEMP/awin-promotions.json" || echo AWIN_PROMOTION_DISCOVERY_BLOCKED
           python -m src.awin_offer_enrichment
-      - name: Restore merchant progress
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/merchant-progress.json
-          key: merchant-progress-${{ github.run_id }}
-          restore-keys: merchant-progress-
+      - name: Restore durable merchant progress from media branch
+        run: |
+          python - <<'PY'
+          import sqlite3, json, os
+          from pathlib import Path
+          db = Path("media-worktree/state/merchant-progress.sqlite")
+          db.parent.mkdir(parents=True, exist_ok=True)
+          with sqlite3.connect(db) as conn:
+              conn.execute("CREATE TABLE IF NOT EXISTS progress (url_hash TEXT PRIMARY KEY, attempted_at REAL NOT NULL)")
+              state = dict(conn.execute("SELECT url_hash, attempted_at FROM progress"))
+          (Path(os.environ["RUNNER_TEMP"])/"merchant-progress.json").write_text(json.dumps(state))
+          print("MERCHANT_STATE_RESTORED="+str(len(state)))
+          PY
       - name: Retrieve authorized merchant product pages and render evidenced campaigns
         env:
           AWIN_API_TOKEN: ${{ secrets.AWIN_API_TOKEN }}
           AWIN_PUBLISHER_ID: '3142204'
           AWIN_AUTHORIZED_MERCHANT_HOSTS: ${{ vars.AWIN_AUTHORIZED_MERCHANT_HOSTS }}
         run: python -m src.merchant_campaign_runner
-      - name: Persist merchant progress
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ runner.temp }}/merchant-progress.json
-          key: merchant-progress-${{ github.run_id }}
+      - name: Persist durable merchant progress
+        run: |
+          python - <<'PY'
+          import sqlite3, json, os, re
+          from pathlib import Path
+          state = json.loads((Path(os.environ["RUNNER_TEMP"])/"merchant-progress.json").read_text())
+          with sqlite3.connect("media-worktree/state/merchant-progress.sqlite") as conn:
+              conn.execute("DELETE FROM progress")
+              conn.executemany("INSERT INTO progress VALUES (?,?)", [(k,v) for k,v in state.items() if re.fullmatch("[a-f0-9]{64}",k) and isinstance(v,(int,float))])
+              assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+          print("MERCHANT_STATE_SAVED="+str(len(state)))
+          PY
+          cd media-worktree
+          git config user.name 'dealradar-agent-bot'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add state/merchant-progress.sqlite
+          if ! git diff --cached --quiet; then
+            git commit -m 'Persist hashed merchant processing state'
+            git push origin HEAD:dealradar-media
+          fi
       - name: Produce and stage original shopping guide pilot
         run: python -m src.growth_handoff media-worktree
       - name: Deliver approved media once
