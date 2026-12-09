@@ -46,6 +46,8 @@ def inspect(path):
         if mean_db < -40 or peak_db < -30 or silent_seconds >= duration * 0.45:
             return blocked("AUDIO_TOO_QUIET_OR_SILENT", mean_db=mean_db if math.isfinite(mean_db) else None,
                            silent_seconds=silent_seconds)
+        if peak_db >= -0.1:
+            return blocked("AUDIO_PEAK_TOO_HIGH", peak_db=peak_db)
         return {"status": "TECHNICAL_PASS", "reason": "VIDEO_AND_AUDIO_CHECKED",
                 "duration_seconds": duration, "mean_db": mean_db, "peak_db": peak_db,
                 "silent_seconds": silent_seconds, "publishable": False,
