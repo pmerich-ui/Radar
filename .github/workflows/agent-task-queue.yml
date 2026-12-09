@@ -156,6 +156,12 @@ jobs:
           python -m src.awin_api_fallback --out "$RUNNER_TEMP/awin-merchants.json" || echo AWIN_MERCHANT_DISCOVERY_BLOCKED
           python -m src.awin_promotions --out "$RUNNER_TEMP/awin-promotions.json" || echo AWIN_PROMOTION_DISCOVERY_BLOCKED
           python -m src.awin_offer_enrichment
+      - name: Retrieve authorized merchant product pages and render evidenced campaigns
+        env:
+          AWIN_API_TOKEN: ${{ secrets.AWIN_API_TOKEN }}
+          AWIN_PUBLISHER_ID: '3142204'
+          AWIN_AUTHORIZED_MERCHANT_HOSTS: ${{ vars.AWIN_AUTHORIZED_MERCHANT_HOSTS }}
+        run: python -m src.merchant_campaign_runner
       - name: Produce and stage original shopping guide pilot
         run: python -m src.growth_handoff media-worktree
       - name: Deliver approved media once
