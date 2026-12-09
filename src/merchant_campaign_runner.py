@@ -1,7 +1,9 @@
 """Private merchant lookup. Explicit host authorization and evidence required."""
 import os, json, time, hashlib, socket, ipaddress
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urljoin
+from collections import Counter
+from html.parser import HTMLParser
 from urllib.request import Request, build_opener
 from urllib.robotparser import RobotFileParser
 from .awin_promotions import collect, NoRedirect
@@ -21,6 +23,21 @@ def read(url, hosts):
     if len(data)>2000000:
         raise ValueError("BODY_TOO_LARGE")
     return data.decode("utf-8", errors="replace")
+
+class ProductLinks(HTMLParser):
+    def __init__(self, base):
+        super().__init__()
+        self.base = base
+        self.links = set()
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag != "a" or not a.get("href"):
+            return
+        url = urljoin(self.base, a["href"]).split("#")[0]
+        p = urlsplit(url)
+        if p.scheme == "https" and p.hostname == urlsplit(self.base).hostname and not p.username and not p.password and not p.query:
+            if any(s in p.path.lower() for s in ("/product/", "/products/", "/produkt/", "/produkte/", "/p/", "/artikel/")):
+                self.links.add(url)
 
 def main(offers_snapshot=None):
     hosts = set(os.getenv("AWIN_AUTHORIZED_MERCHANT_HOSTS","").lower().split(","))
@@ -45,6 +62,8 @@ def main(offers_snapshot=None):
     state = {k:v for k,v in state.items() if isinstance(v,(int,float)) and now-v < 86400}
     restored = len(state)
     robots = {}
+    errors = Counter()
+    discovered_products = 0
     seen = set()
     for offer in sorted(offers, key=lambda o: state.get(hashlib.sha256(o.get("url","").encode()).hexdigest(),0)):
         url = offer.get("url","")
@@ -63,7 +82,28 @@ def main(offers_snapshot=None):
             counts["robots_allowed"]+=1
             counts["pages"]+=1
             state[key] = now
-            products = extract(read(url,hosts),url)
+            html = read(url,hosts)
+            products = extract(html,url)
+            if not products:
+                links = ProductLinks(url)
+                links.feed(html)
+                for child in sorted(links.links)[:5]:
+                    if counts["pages"] >= 20:
+                        break
+                    child_key = hashlib.sha256(child.encode()).hexdigest()
+                    if child in seen or now-state.get(child_key,0)<21600 or not robots[host].can_fetch("DealRadarProductResearch",child):
+                        continue
+                    seen.add(child)
+                    counts["pages"] += 1
+                    state[child_key] = now
+                    try:
+                        time.sleep(1)
+                        found = extract(read(child,hosts),child)
+                        discovered_products += len(found)
+                        counts["products"] += len(found)
+                    except Exception as exc:
+                        errors[type(exc).__name__] += 1
+                        counts["blocked"] += 1
             counts["products"]+=len(products)
             for product in products:
                 # Existing trusted evidence workflow must supply a manifest and
@@ -79,10 +119,11 @@ def main(offers_snapshot=None):
                 produce(manifest, root/"merchant-campaigns")
                 counts["campaigns"]+=1
             time.sleep(1)
-        except Exception:
+        except Exception as exc:
+            errors[type(exc).__name__] += 1
             counts["blocked"]+=1
     state_path.write_text(json.dumps(state,sort_keys=True))
-    print(json.dumps(dict(counts, tracked=len(state), restored=restored)))
+    print(json.dumps(dict(counts, tracked=len(state), restored=restored, discovered_products=discovered_products, errors=dict(errors))))
 
 if __name__=="__main__":
     main()
