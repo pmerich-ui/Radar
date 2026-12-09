@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import unittest
 from unittest.mock import patch
-from src.buffer_worker import run
+from src.buffer_worker import run, persist
 
 
 class WorkerTest(unittest.TestCase):
@@ -24,6 +24,17 @@ class WorkerTest(unittest.TestCase):
         digest=hashlib.sha256(b"fixture").hexdigest()
         (self.root/"ready/receipt.json").write_text(json.dumps({"sha256":digest,"approved_at":datetime.now(timezone.utc).isoformat(),"channel_handle":"dy3ko4nveu0o"}))
         return digest
+
+    def test_durable_receipt_retains_only_public_delivery_identifiers(self):
+        marker = self.root / "delivery-locks" / "fixture.json"
+        with patch("src.buffer_worker.git"):
+            persist(self.root, marker, "SCHEDULED", "digest", {
+                "post_id": "post-fixture", "asset_id": "asset-fixture",
+                "due_at": "2026-12-09T12:00:00Z", "token": "never-store"})
+        self.assertEqual(json.loads(marker.read_text()), {
+            "sha256": "digest", "status": "SCHEDULED",
+            "post_id": "post-fixture", "asset_id": "asset-fixture",
+            "due_at": "2026-12-09T12:00:00Z"})
 
     def test_no_media_does_not_publish(self):
         with patch("src.buffer_worker.deliver") as delivery:
