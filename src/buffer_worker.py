@@ -16,6 +16,34 @@ from . import buffer_delivery
 from .buffer_delivery import deliver
 
 TARGET = "dy3ko4nveu0o"
+KNOWN_COOLDOWN_UNTIL = datetime(2026, 12, 10, 14, 30, tzinfo=timezone.utc)
+
+
+def reconcile_cooldown(root):
+    """Read provider errors before any new publish; fail closed on read failure."""
+    from .buffer_api import call
+    query = """query { posts(input: {organizationId: %s, filter: {channelIds: [%s], status: [error]}}, first: 100) { edges { node { id status dueAt createdAt error { message } } } pageInfo { hasNextPage } } }""" % (json.dumps(buffer_delivery.ORG), json.dumps(buffer_delivery.CHANNEL))
+    data = call(query).get("posts")
+    if not isinstance(data, dict) or not isinstance(data.get("edges"), list) or data.get("pageInfo", {}).get("hasNextPage") is not False:
+        raise ValueError("PROVIDER_HISTORY_INCOMPLETE")
+    until = KNOWN_COOLDOWN_UNTIL
+    now = datetime.now(timezone.utc)
+    for edge in data["edges"]:
+        post = edge["node"]
+        message = str((post.get("error") or {}).get("message", "")).lower()
+        if "24 hours" in message or "rate limit" in message or "large number of posts" in message:
+            stamp = datetime.fromisoformat((post.get("dueAt") or post["createdAt"]).replace("Z", "+00:00"))
+            until = max(until, stamp + timedelta(hours=24, minutes=1))
+    if until > now:
+        path = root/"state/tiktok-cooldown.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"until": until.isoformat()}))
+        git(root,"add","--",str(path.relative_to(root)))
+        if git(root,"diff","--cached","--name-only").stdout.strip():
+            git(root,"-c","user.name=DealRadar delivery","-c","user.email=41898282+github-actions[bot]@users.noreply.github.com","commit","-m","Persist TikTok provider cooldown")
+            git(root,"push","origin","HEAD:refs/heads/dealradar-media")
+        return True
+    return False
 
 
 def configure_destination():
@@ -85,7 +113,14 @@ def run(root):
                 return "TIKTOK_PROVIDER_COOLDOWN"
         except (ValueError, KeyError, TypeError, OSError):
             return "COOLDOWN_STATE_INVALID"
+    if datetime.now(timezone.utc) < KNOWN_COOLDOWN_UNTIL:
+        return "TIKTOK_PROVIDER_COOLDOWN"
     configure_destination()
+    try:
+        if reconcile_cooldown(root):
+            return "TIKTOK_PROVIDER_COOLDOWN"
+    except Exception:
+        return "PROVIDER_HISTORY_UNVERIFIED"
     # Non-force push is the durable lock. Concurrent workers must not call
     # Buffer if the remote branch moved or a previous attempt already exists.
     persist(root,marker,"CLAIMED",digest)
