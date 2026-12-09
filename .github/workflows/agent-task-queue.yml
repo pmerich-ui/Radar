@@ -140,6 +140,13 @@ jobs:
           except Exception as exc:
               print("AWIN_FEED_READ_FAILED:" + type(exc).__name__)
           PY
+      - name: Discover authorized Awin merchants and promotions via API
+        env:
+          AWIN_API_TOKEN: ${{ secrets.AWIN_API_TOKEN }}
+          AWIN_PUBLISHER_ID: '3142204'
+        run: |
+          python -m src.awin_api_fallback --out "$RUNNER_TEMP/awin-merchants.json" || echo AWIN_MERCHANT_DISCOVERY_BLOCKED
+          python -m src.awin_promotions --out "$RUNNER_TEMP/awin-promotions.json" || echo AWIN_PROMOTION_DISCOVERY_BLOCKED
       - name: Produce and stage original shopping guide pilot
         run: python -m src.growth_handoff media-worktree
       - name: Deliver approved media once
