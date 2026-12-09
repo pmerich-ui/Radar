@@ -1,0 +1,53 @@
+import csv, gzip, io, os, time, tempfile, sqlite3, hashlib
+from pathlib import Path
+from decimal import Decimal, InvalidOperation
+from urllib.parse import urlsplit
+from urllib.request import build_opener, Request
+from urllib.error import HTTPError, URLError
+from .awin_promotions import NoRedirect
+
+def run(url):
+    p = urlsplit(url.strip())
+    if p.scheme != "https" or p.hostname not in {"productdata.awin.com","productdata.awin1.com"} or p.username or p.password or p.port not in (None,443):
+        raise ValueError("UNSUPPORTED_FEED_URL")
+    root = Path(os.environ["RUNNER_TEMP"])
+    target = root / "awin-products.csv"
+    for attempt in range(1,4):
+        try:
+            with tempfile.TemporaryFile() as raw:
+                with build_opener(NoRedirect()).open(Request(url.strip()), timeout=180) as response:
+                    total = 0
+                    while chunk := response.read(1024*1024):
+                        total += len(chunk)
+                        if total > 512*1024*1024: raise ValueError("COMPRESSED_LIMIT")
+                        raw.write(chunk)
+                raw.seek(0)
+                magic = raw.read(2)
+                raw.seek(0)
+                stream = gzip.GzipFile(fileobj=raw) if magic == b"\x1f\x8b" else raw
+                reader = csv.DictReader(io.TextIOWrapper(stream, encoding="utf-8-sig", newline=""))
+                if not {"currency","search_price","aw_product_id"}.issubset(reader.fieldnames or []):
+                    raise ValueError("INVALID_FEED_SCHEMA")
+                count = scanned = 0
+                with target.with_suffix(".tmp").open("w",encoding="utf-8",newline="") as out:
+                    writer = csv.DictWriter(out,fieldnames=reader.fieldnames)
+                    writer.writeheader()
+                    for row in reader:
+                        scanned += 1
+                        if scanned > 3000000: raise ValueError("ROW_LIMIT")
+                        if row.get("currency") != "CHF": continue
+                        try:
+                            price = Decimal(row.get("search_price",""))
+                            if not price.is_finite() or price <= 0: continue
+                        except (InvalidOperation,TypeError): continue
+                        writer.writerow(row)
+                        count += 1
+                target.with_suffix(".tmp").replace(target)
+                print("AWIN_FEED_ROWS_SCANNED="+str(scanned))
+                print("AWIN_FEED_CHF_PRICE_ROWS="+str(count))
+                return
+        except (OSError, HTTPError, URLError) as exc:
+            print("AWIN_FEED_ATTEMPT_FAILED:"+str(attempt)+":"+type(exc).__name__+(":"+str(exc.code) if hasattr(exc,"code") else ""))
+            if isinstance(exc,HTTPError) and exc.code not in (408,429,500,502,503,504): break
+            if attempt < 3: time.sleep(15*attempt)
+    raise RuntimeError("FEED_DOWNLOAD_FAILED")
