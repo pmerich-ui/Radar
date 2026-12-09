@@ -4,19 +4,26 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/agent-task-queue.yml'
+      - 'src/growth_handoff.py'
+      - 'src/buffer_delivery.py'
+      - 'src/buffer_worker.py'
   workflow_dispatch:
     inputs:
+      production_only:
+        description: 'Run only the existing production worker'
+        type: boolean
+        default: true
       agent:
         description: 'Agent ID 01-38'
-        required: true
+        required: false
         type: string
       task_id:
         description: 'Unique task ID (letters, digits, hyphen, underscore)'
-        required: true
+        required: false
         type: string
       description:
         description: 'Task description; no secrets'
-        required: true
+        required: false
         type: string
   schedule:
     - cron: '17 * * * *'
@@ -27,7 +34,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   process:
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' && (github.event_name != 'workflow_dispatch' || !inputs.production_only)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -105,7 +112,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y fonts-dejavu-core
           pip install -r requirements.txt
-      - name: Produce and stage original shopping guide pilot
+      - name: Produce and stage next original shopping guide
         run: python -m src.growth_handoff media-worktree
       - name: Deliver approved media once
         env:
