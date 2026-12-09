@@ -1,5 +1,5 @@
 """Private merchant lookup. Explicit host authorization and evidence required."""
-import os, json, time
+import os, json, time, hashlib
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener
@@ -26,12 +26,20 @@ def main():
     root = Path(os.getenv("RUNNER_TEMP","/tmp"))
     evidence = root / "merchant-evidence"
     counts = {"offers":len(offers),"authorized_hosts":len(hosts),"pages":0,"products":0,"campaigns":0,"blocked":0}
+    state_path = root / "merchant-progress.json"
+    try:
+        state = json.loads(state_path.read_text())
+    except FileNotFoundError:
+        state = {}
+    now = time.time()
+    state = {k:v for k,v in state.items() if isinstance(v,(int,float)) and now-v < 86400}
     robots = {}
     seen = set()
     for offer in offers:
         url = offer.get("url","")
         host = urlsplit(url).hostname
-        if host not in hosts or url in seen or counts["pages"]>=20:
+        key = hashlib.sha256(url.encode()).hexdigest()
+        if host not in hosts or url in seen or counts["pages"]>=20 or now-state.get(key,0)<21600:
             continue
         seen.add(url)
         try:
@@ -42,12 +50,12 @@ def main():
             if not robots[host].can_fetch("DealRadarProductResearch",url):
                 continue
             counts["pages"]+=1
+            state[key] = now
             products = extract(read(url,hosts),url)
             counts["products"]+=len(products)
             for product in products:
                 # Existing trusted evidence workflow must supply a manifest and
                 # local original photo. Never infer rights from public HTML.
-                import hashlib
                 manifest = evidence / (hashlib.sha256(url.encode()).hexdigest()+".json")
                 if not manifest.is_file():
                     continue
@@ -61,7 +69,8 @@ def main():
             time.sleep(1)
         except Exception:
             counts["blocked"]+=1
-    print(json.dumps(counts))
+    state_path.write_text(json.dumps(state,sort_keys=True))
+    print(json.dumps(dict(counts, tracked=len(state))))
 
 if __name__=="__main__":
     main()
