@@ -141,5 +141,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("manifest")
     parser.add_argument("output")
+    parser.add_argument("--verified-receipt", help="Private, independently verified receipt for the exact rendered video")
+    parser.add_argument("--media-checkout", help="Existing clean dealradar-media checkout")
     args = parser.parse_args()
-    print(json.dumps(produce(args.manifest, args.output)))
+    if bool(args.verified_receipt) != bool(args.media_checkout):
+        parser.error("Both handoff arguments are required together")
+    result = produce(args.manifest, args.output)
+    if args.verified_receipt:
+        if not result.get("video") or result.get("technical_qa", {}).get("status") != "TECHNICAL_PASS":
+            result["handoff"] = "NO_TECHNICALLY_VALID_VIDEO"
+        else:
+            from .media_handoff import stage
+            result["handoff"] = stage(Path(args.output)/result["video"], args.verified_receipt, args.media_checkout)
+    print(json.dumps(result))
