@@ -1,5 +1,6 @@
 """Private Awin reporting. Never log tokens or raw transaction data."""
 import os
+import time
 import json
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -37,6 +38,41 @@ def summarize_transactions(rows):
         bucket["commission"]+=value
     return totals
 
+def all_payments(path, token, reader=read):
+    if not token:
+        raise ValueError("AWIN_PAT_REQUIRED")
+    records={}
+    offset=0
+    expected=None
+    while offset<=10000:
+        page=reader(path,token,{"limit":100,"offset":offset})
+        total=page["total"]
+        rows=page["results"]
+        if expected is None:
+            expected=total
+        if total!=expected or page["offset"]!=offset or not isinstance(rows,list):
+            raise ValueError("PAYMENT_HISTORY_CHANGED")
+        for row in rows:
+            ident=row["paymentId"]
+            if ident in records:
+                raise ValueError("DUPLICATE_PAYMENT")
+            records[ident]=row
+        if len(records)==expected:
+            totals={}
+            for row in records.values():
+                amount=row["amount"]
+                value=Decimal(amount["amount"])
+                if not value.is_finite():
+                    raise ValueError("INVALID_PAYMENT")
+                currency=amount["currency"]
+                totals[currency]=totals.get(currency,Decimal(0))+value
+            return {"count":expected,"paid_by_awin":totals,"complete_history":True}
+        if not rows:
+            raise ValueError("INCOMPLETE_PAYMENT_HISTORY")
+        offset+=len(rows)
+        time.sleep(.3)
+    raise ValueError("PAYMENT_OFFSET_LIMIT")
+
 def main():
     token=os.environ["AWIN_API_TOKEN"]
     publisher=os.getenv("AWIN_PUBLISHER_ID") or "3142204"
@@ -50,9 +86,9 @@ def main():
     for name,path,params,credential in [
         ("performance",base+"/reports/advertiser",{"startDate":report["start"],"endDate":report["end"],"region":"CH","timezone":"UTC"},token),
         ("transactions",base+"/transactions/",{"startDate":start.strftime("%Y-%m-%dT00:00:00"),"endDate":end.strftime("%Y-%m-%dT%H:%M:%S"),"timezone":"UTC","dateType":"transaction"},token),
-        ("payments","/public/v1"+base+"/payments",{"limit":100,"offset":0},os.getenv("AWIN_PAT") or token)]:
+        ("payments","/public/v1"+base+"/payments",{"limit":100,"offset":0},os.getenv("AWIN_PAT"))]:
         try:
-            data=read(path,credential,params)
+            data=all_payments(path,credential) if name=="payments" else read(path,credential,params)
             if name=="performance":
                 rows=data if isinstance(data,list) else data.get("body")
                 if not isinstance(rows,list):
@@ -63,7 +99,7 @@ def main():
             else:
                 # Preserve provider payment records privately, without assuming
                 # processing date equals bank settlement or mixing currencies.
-                report[name]={"first_page":data,"complete_history":False}
+                report[name]=data
             print("AWIN_"+name.upper()+"_READ_OK")
         except Exception as exc:
             report[name]={"status":"UNVERIFIED","error_type":type(exc).__name__}
@@ -72,7 +108,7 @@ def main():
     path=os.environ["AWIN_REPORT_PATH"]
     with open(path,"w",encoding="utf-8") as f:
         json.dump(report,f,default=str)
-    return int(failed)
+    return int(any(report[k].get("status")=="UNVERIFIED" for k in ("performance","transactions")))
 
 if __name__=="__main__":
     raise SystemExit(main())
