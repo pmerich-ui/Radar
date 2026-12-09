@@ -8,6 +8,8 @@ on:
       - 'tests/test_buffer_worker.py'
       - 'src/buffer_delivery.py'
       - 'tests/test_buffer_delivery.py'
+      - 'src/media_handoff.py'
+      - 'tests/test_media_handoff.py'
       - 'src/agent_queue.py'
       - 'tests/test_awin_queue_integration.py'
       - 'src/awin_promotions.py'
@@ -57,6 +59,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_awin_queue_integration.py' -v
       - name: Test Buffer delivery and ambiguous-publish protection
         run: python -m unittest discover -s tests -p 'test_buffer_delivery.py' -v
+      - name: Test verified media handoff
+        run: python -m unittest discover -s tests -p 'test_media_handoff.py' -v
       - name: Test durable hourly delivery locks
         run: python -m unittest discover -s tests -p 'test_buffer_worker.py' -v
       - name: Check direct Buffer credential presence (no secret output)
