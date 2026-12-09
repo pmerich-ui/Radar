@@ -1,0 +1,78 @@
+"""Stage only verified final public media; never call a publisher here."""
+import argparse
+from datetime import datetime, timezone, timedelta
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+from .video_qa_agent import inspect
+from .buffer_worker import TARGET, git
+
+FLAGS = ("rights_verified", "facts_verified", "publication_authorized")
+AFFILIATE_FLAGS = ("price_verified", "delivery_verified", "affiliate_verified", "disclosure_verified")
+
+def stage(video, receipt, checkout, qa=inspect, git_call=git):
+    root = Path(checkout).resolve()
+    video = Path(video)
+    evidence = json.loads(Path(receipt).read_text(encoding="utf-8"))
+    data = video.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    if video.suffix.lower() != ".mp4" or not 0 < len(data) <= 100*1024*1024:
+        raise ValueError("INVALID_MEDIA")
+    if evidence.get("sha256") != digest or evidence.get("channel_handle") != TARGET:
+        raise ValueError("MEDIA_HASH_MISMATCH")
+    if any(evidence.get(k) is not True for k in FLAGS) or type(evidence.get("affiliate_ad")) is not bool:
+        raise ValueError("PUBLICATION_EVIDENCE_REQUIRED")
+    if evidence["affiliate_ad"] and any(evidence.get(k) is not True for k in AFFILIATE_FLAGS):
+        raise ValueError("AFFILIATE_EVIDENCE_REQUIRED")
+    if not isinstance(evidence.get("caption"), str) or not evidence["caption"].strip():
+        raise ValueError("CAPTION_REQUIRED")
+    approved = datetime.fromisoformat(evidence["approved_at"].replace("Z","+00:00"))
+    if approved.tzinfo is None or not timedelta(0) <= datetime.now(timezone.utc)-approved <= timedelta(hours=24):
+        raise ValueError("STALE_APPROVAL")
+    if qa(video).get("status") != "TECHNICAL_PASS":
+        raise ValueError("TECHNICAL_QA_REQUIRED")
+    if git_call(root,"branch","--show-current").stdout.strip() != "dealradar-media":
+        raise ValueError("WRONG_MEDIA_BRANCH")
+    if git_call(root,"status","--porcelain").stdout.strip():
+        raise ValueError("DIRTY_MEDIA_CHECKOUT")
+    ready = root/"ready"
+    if not ready.resolve().is_relative_to(root):
+        raise ValueError("INVALID_ASSET_PATH")
+    if (root/"delivery-locks"/(digest+".json")).exists():
+        return "DUPLICATE_PREVENTED"
+    if (ready/"receipt.json").exists() or (ready/"video.mp4").exists():
+        if not (ready/"receipt.json").is_file() or not (ready/"video.mp4").is_file():
+            raise ValueError("INCOMPLETE_READY_SLOT")
+        previous = json.loads((ready/"receipt.json").read_text())
+        old = hashlib.sha256((ready/"video.mp4").read_bytes()).hexdigest()
+        if previous.get("sha256") != old:
+            raise ValueError("INVALID_READY_SLOT")
+        if old == digest:
+            return "ALREADY_STAGED"
+        marker = root/"delivery-locks"/(old+".json")
+        if not marker.is_file() or json.loads(marker.read_text()).get("status") != "SCHEDULED":
+            raise ValueError("READY_SLOT_OCCUPIED")
+    public = {k:evidence[k] for k in ("sha256","channel_handle","approved_at","caption","affiliate_ad",*FLAGS,*AFFILIATE_FLAGS) if k in evidence}
+    ready.mkdir(exist_ok=True)
+    for name in ("video.mp4","receipt.json"):
+        if (ready/name).is_symlink():
+            raise ValueError("INVALID_ASSET_PATH")
+    (ready/"video.mp4").write_bytes(data)
+    (ready/"receipt.json").write_text(json.dumps(public,ensure_ascii=False)+"\n",encoding="utf-8")
+    git_call(root,"add","--","ready/video.mp4","ready/receipt.json")
+    git_call(root,"-c","user.name=DealRadar production","-c","user.email=41898282+github-actions[bot]@users.noreply.github.com","commit","-m","Stage verified media "+digest[:12])
+    git_call(root,"push","origin","HEAD:refs/heads/dealradar-media")
+    return "STAGED"
+
+if __name__ == "__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("video")
+    p.add_argument("verified_receipt")
+    p.add_argument("media_checkout")
+    a=p.parse_args()
+    try:
+        print(json.dumps({"status":stage(a.video,a.verified_receipt,a.media_checkout)}))
+    except Exception as exc:
+        print(json.dumps({"status":"BLOCKED","error_type":type(exc).__name__}))
+        raise SystemExit(2)

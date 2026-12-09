@@ -1,0 +1,34 @@
+import hashlib
+import json
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+from src.media_handoff import stage
+
+class HandoffTests(unittest.TestCase):
+    def test_stage_and_duplicate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            checkout=root/"checkout"
+            checkout.mkdir()
+            video=root/"source.mp4"
+            video.write_bytes(b"mock test only")
+            receipt=root/"source.json"
+            evidence=dict(sha256=hashlib.sha256(video.read_bytes()).hexdigest(),channel_handle="dy3ko4nveu0o",approved_at=datetime.now(timezone.utc).isoformat(),caption="Test only",affiliate_ad=False,rights_verified=True,facts_verified=True,publication_authorized=True,private_evidence="never copy")
+            receipt.write_text(json.dumps(evidence))
+            calls=[]
+            def git(root,*args):
+                calls.append(args)
+                return SimpleNamespace(stdout="dealradar-media" if args[0]=="branch" else "")
+            qa=lambda p: {"status":"TECHNICAL_PASS"}
+            self.assertEqual(stage(video,receipt,checkout,qa,git),"STAGED")
+            self.assertEqual((checkout/"ready/video.mp4").read_bytes(),video.read_bytes())
+            self.assertNotIn("private_evidence",json.loads((checkout/"ready/receipt.json").read_text()))
+            self.assertEqual(stage(video,receipt,checkout,qa,git),"ALREADY_STAGED")
+            self.assertEqual(sum(c[0]=="push" for c in calls),1)
+            evidence["rights_verified"]=False
+            receipt.write_text(json.dumps(evidence))
+            with self.assertRaisesRegex(ValueError,"PUBLICATION_EVIDENCE_REQUIRED"):
+                stage(video,receipt,checkout,qa,git)
