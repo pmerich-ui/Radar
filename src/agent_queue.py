@@ -49,6 +49,14 @@ def execute(item):
         # A task may name only a repository-local preapproved feed path.
         # Never parse arbitrary prose as a URL or network instruction.
         description = item.get("description", "")
+        if item.get("origin") == "COO_DAILY_DISPATCH" and not description.startswith("AUDIT_FEED:"):
+            from .awin_promotions import collect
+            summary, _ = collect(os.getenv("AWIN_PUBLISHER_ID", "3142204"), os.getenv("AWIN_API_TOKEN", ""))
+            # Only aggregate counts enter the public queue receipt.
+            return {"status": "COMPLETED" if summary["status"] == "CANDIDATES_FOUND" else "BLOCKED",
+                    "reason": summary.get("reason", summary["status"]),
+                    "source": "Awin Offers API (aggregate only)", "source_sha256": None,
+                    "evidence_level": "E1", "audit": {k: summary[k] for k in ("offers_scanned", "candidate_count", "publishable") if k in summary}}
         if not description.startswith("AUDIT_FEED:"):
             return "BLOCKED", "AWIN_FEED_PATH_REQUIRED"
         feed_path = description.removeprefix("AUDIT_FEED:").strip()

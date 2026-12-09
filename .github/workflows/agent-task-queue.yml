@@ -51,7 +51,9 @@ jobs:
         run: python -m src.agent_queue enqueue --agent "$TASK_AGENT" --task-id "$TASK_ID" --description "$TASK_DESCRIPTION"
       - name: COO dispatch daily production QA and publisher work orders
         run: python -m src.coo_dispatch
-      - name: Process pending tasks (no external side effects)
+      - name: Process pending tasks (read-only Awin discovery; no publishing)
+        env:
+          AWIN_API_TOKEN: ${{ secrets.AWIN_API_TOKEN }}
         run: python -m src.agent_queue work
       - name: Write evidence-based status report
         run: python -m src.agent_report
