@@ -113,6 +113,36 @@
       "sha256": "89f28592551c6c162353af106da5d95a35f5f5f4cb76691b2eba2536c64f0051",
       "language": "de",
       "title": "Kaffeemaschine im Angebot?"
+    },
+    {
+      "id": "7b5b4519c49c9bf1e6666f33",
+      "sha256": "770eaa9f9b5cdcb87bfc80f9bdc17d92a54910dd97afea31bcbd58b47a7a1f4c",
+      "language": "en",
+      "title": "Is the bundle actually cheaper?"
+    },
+    {
+      "id": "f568abbd7403424492f8f547",
+      "sha256": "091c8cd7833a2aa3df142ed17a6ad95a7761143da6b4055da2df142ca1a4a1b0",
+      "language": "de",
+      "title": "Konsolen-Bundle: Guter Deal?"
+    },
+    {
+      "id": "8d7eef23490e6f631ceb16a0",
+      "sha256": "2f482af23dd16beab06907c0e1078f61cd7048a7baf3f804741bae531f4345e7",
+      "language": "en",
+      "title": "Don't buy a power bank blind"
+    },
+    {
+      "id": "c325874b270e89d7b4cec35f",
+      "sha256": "1810424126cbb57e2bb3bd0630e761c9e3a715e72e3dcdec23fa3f8935ad932e",
+      "language": "de",
+      "title": "Powerbank kaufen? Achtung!"
+    },
+    {
+      "id": "5829316c80426a8be669e5af",
+      "sha256": "ad0a6c80c47c400d9c1dfc62e639ac59ca91aebe9520bd3a7f13c51d0a7d5947",
+      "language": "en",
+      "title": "Buying running shoes online?"
     }
   ]
 }
