@@ -1,5 +1,9 @@
 name: DealRadar Agent Task Queue
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/agent-task-queue.yml'
   workflow_dispatch:
     inputs:
       agent:
@@ -23,6 +27,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   process:
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -70,7 +75,7 @@ jobs:
           fi
 
   buffer-delivery:
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     concurrency:
