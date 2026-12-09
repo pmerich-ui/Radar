@@ -36,10 +36,10 @@ jobs:
       PUBLISHING_ENABLED: 'false'
       MODE: GROWTH
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: true
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Validate 38 agent contracts
@@ -85,15 +85,15 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: dealradar-media
           path: media-worktree
           persist-credentials: true
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Ensure FFmpeg is available
@@ -141,32 +141,10 @@ jobs:
               print("AWIN_FEED_HOST_UNSUPPORTED")
               raise SystemExit(0)
           try:
-              with urllib.request.urlopen(url, timeout=45) as response:
-                  raw = response.read(30000001)
-              if len(raw) > 30000000:
-                  raise ValueError("feed size")
-              stream = gzip.GzipFile(fileobj=io.BytesIO(raw)) if raw[:2] == bytes([31,139]) else io.BytesIO(raw)
-              import pathlib, shutil
-              target = pathlib.Path(os.environ["RUNNER_TEMP"]) / "awin-products.csv"
-              with target.open("wb") as out:
-                  data = stream.read(60000001)
-                  if len(data) > 60000000:
-                      raise ValueError("expanded feed size")
-                  out.write(data)
-              stream = io.BytesIO(data)
-              count = 0
-              for row in csv.DictReader(io.TextIOWrapper(stream, encoding="utf-8-sig")):
-                  if row.get("currency") != "CHF":
-                      continue
-                  try:
-                      price = Decimal(row.get("search_price", ""))
-                      if price.is_finite() and price > 0:
-                          count += 1
-                  except InvalidOperation:
-                      pass
-              print("AWIN_FEED_CHF_PRICE_ROWS=" + str(count))
+              from src.awin_stream_import import run
+              run(url)
           except Exception as exc:
-              print("AWIN_FEED_READ_FAILED:" + type(exc).__name__ + (":" + str(exc) if str(exc) in ("feed size", "expanded feed size") else ":" + str(exc.code) if hasattr(exc,"code") else ":INVALID_URL_OR_DATA" if isinstance(exc,ValueError) else ""))
+              print("AWIN_FEED_READ_FAILED:"+type(exc).__name__)
           PY
       - name: Discover authorized Awin merchants and promotions via API
         env:
