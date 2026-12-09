@@ -109,11 +109,27 @@ jobs:
       - name: Read current Awin Swiss product prices privately
         env:
           AWIN_FEED_URL: ${{ secrets.AWIN_FEED_URL }}
+          AWIN_DATAFEED_KEY: ${{ secrets.AWIN_DATAFEED_KEY }}
         run: |
           python - <<'PY'
           import os, csv, gzip, io, urllib.request, urllib.parse
           from decimal import Decimal, InvalidOperation
           url = os.environ.get("AWIN_FEED_URL", "")
+          if not url and os.environ.get("AWIN_DATAFEED_KEY"):
+              from urllib.request import build_opener, Request
+              from src.awin_promotions import NoRedirect
+              key = urllib.parse.quote(os.environ["AWIN_DATAFEED_KEY"], safe="")
+              try:
+                  endpoint = "https://ui.awin.com/productdata-darwin-download/publisher/3142204/"+key+"/1/feedList"
+                  with build_opener(NoRedirect()).open(Request(endpoint), timeout=30) as response:
+                      listing = response.read(5000001)
+                  if len(listing)>5000000: raise ValueError("feed list size")
+                  feeds = list(csv.DictReader(io.StringIO(listing.decode("utf-8-sig"))))
+                  eligible = [r for r in feeds if r.get("Membership Status","").lower()=="active" and r.get("Primary Region")=="CH" and r.get("Datafeed Format","").lower()=="awin" and urllib.parse.urlsplit(r.get("URL","")).hostname=="productdata.awin.com"]
+                  print("AWIN_ELIGIBLE_CH_FEEDS="+str(len(eligible)))
+                  if eligible: url = sorted(eligible,key=lambda r:r.get("Last Imported",""),reverse=True)[0]["URL"]
+              except Exception as exc:
+                  print("AWIN_FEED_LIST_FAILED:"+type(exc).__name__)
           if not url:
               print("AWIN_FEED_URL_MISSING")
               raise SystemExit(0)
