@@ -7,7 +7,7 @@ on:
       - 'src/awin_promotions.py'
       - '.github/workflows/awin-feed-audit.yml'
   schedule:
-    - cron: '43 5 * * *'
+    - cron: '43 */6 * * *'
 permissions:
   contents: read
 concurrency:
