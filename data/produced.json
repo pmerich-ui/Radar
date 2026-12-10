@@ -143,6 +143,36 @@
       "sha256": "ad0a6c80c47c400d9c1dfc62e639ac59ca91aebe9520bd3a7f13c51d0a7d5947",
       "language": "en",
       "title": "Buying running shoes online?"
+    },
+    {
+      "id": "754618c8312992071e86abb7",
+      "sha256": "758cd8dcac7b536b9d225af8ec4fec0847a9440ba440c2620343b2000f347c84",
+      "language": "de",
+      "title": "Schuhe online? Vermeide diese Fehler"
+    },
+    {
+      "id": "bd9cc77bfce83e4cc6714716",
+      "sha256": "b32edf3af84903a40c24e6ab90818928a67c8be1ac06d1734290201d2c3f1c35",
+      "language": "en",
+      "title": "A cheap router is not always a deal"
+    },
+    {
+      "id": "3826be511f8e7cc10a43a4ed",
+      "sha256": "4a4befa8761e0b296156575e448e561693b70e6dc6189206ed8aea4be0adf5f1",
+      "language": "de",
+      "title": "Router-Schnäppchen? Sicherheit zuerst"
+    },
+    {
+      "id": "b2b63cf87533213212d6adaa",
+      "sha256": "b23fad44c053c4dd17e5d0bd0f9ea35146e675df11c62664a00aa4068991a308",
+      "language": "en",
+      "title": "Compare more than the sticker price"
+    },
+    {
+      "id": "09eb10cd7f26d0c69dd4bf24",
+      "sha256": "917ba004a5186e503ba7dbf50922957924bfd1515fce554442f665ae5887f1c3",
+      "language": "de",
+      "title": "Waschmaschinen richtig vergleichen"
     }
   ]
 }
