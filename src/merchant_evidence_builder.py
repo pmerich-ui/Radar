@@ -148,13 +148,21 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
     return counters, found
 
 
+def _bounded_firecrawl_daily_limit(raw):
+    """Bad configuration must never disclose credentials or stop free checks."""
+    # This setting is a count, never a token or arbitrary GitHub variable.
+    if not isinstance(raw, str) or raw not in {"0", "1"}:
+        return 0
+    return int(raw)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--feed", required=True)
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     try:
-        daily_quota = int(os.getenv("FIRECRAWL_DAILY_MAX", "0"))
+        daily_quota = _bounded_firecrawl_daily_limit(os.getenv("FIRECRAWL_DAILY_MAX", "0"))
         fallback = FirecrawlFallback(
             os.getenv("FIRECRAWL_MEDIA_CHECKOUT", "media-worktree"),
             limit=daily_quota,
