@@ -97,7 +97,7 @@ class EvidenceBuilderTests(unittest.TestCase):
         self_page = '<script type="application/ld+json">' + json.dumps(self.document) + '</script>'
         def direct(url, hosts, allowed_path=None):
             if url.endswith("/robots.txt"):
-                return "User-agent: *\\nAllow: /"
+                return "User-agent: *\nAllow: /"
             return "<html>no structured product data in static response</html>"
         with patch("src.merchant_evidence_builder.time.sleep"):
             counts, proofs = collect(self.feed, now=NOW, reader=direct, fallback=Rendered())
@@ -115,7 +115,7 @@ class EvidenceBuilderTests(unittest.TestCase):
         self_page["offers"]["price"] = "20.90"
         def direct(url, hosts, allowed_path=None):
             if url.endswith("/robots.txt"):
-                return "User-agent: *\\nAllow: /"
+                return "User-agent: *\nAllow: /"
             return "<html>no structured offer</html>"
         with patch("src.merchant_evidence_builder.time.sleep"):
             counts, proofs = collect(self.feed, now=NOW, reader=direct, fallback=Rendered())
