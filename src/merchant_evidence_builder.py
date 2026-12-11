@@ -19,7 +19,7 @@ from urllib.robotparser import RobotFileParser
 
 from .awin_promotions import valid_url
 from .merchant_campaign_runner import read
-from .merchant_product_data import extract
+from .merchant_product_data import extract, diagnose
 from .firecrawl_merchant import FirecrawlFallback
 
 PUBLISHER = "3142204"
@@ -109,6 +109,7 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
                     diagnostics["pages_with_exact_chf_instock_structured_offer"] += 1
                 elif "application/ld+json" in html.lower():
                     diagnostics["jsonld_present_but_no_exact_chf_instock_product"] += 1
+                    diagnostics["schema_stage_" + diagnose(html, url)] += 1
                 def matching(items):
                     return [p for p in items if p.get("price") is not None
                             and Decimal(str(p["price"])) == feed_price
