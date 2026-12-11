@@ -23,6 +23,8 @@ on:
       - 'src/media_handoff.py'
       - 'tests/test_media_image_handoff.py'
       - 'tests/test_verified_product_media.py'
+      - 'src/publication_verifier.py'
+      - 'tests/test_tiktok_publication_urls.py'
       - 'tests/test_verified_offer_catalog.py'
       - 'tests/test_merchant_evidence_builder.py'
       - 'tests/test_product_campaign.py'
@@ -66,6 +68,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_verified_offer_catalog.py' -v
           python -m unittest discover -s tests -p 'test_media_image_handoff.py' -v
           python -m unittest discover -s tests -p 'test_verified_product_media.py' -v
+          python -m unittest discover -s tests -p 'test_tiktok_publication_urls.py' -v
       - name: Test persistent queue claims, leases and restore
         run: python -m unittest discover -s tests -p 'test_v10_queue.py' -v
       - name: Test Swiss promotion fallback without external calls
