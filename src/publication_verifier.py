@@ -130,11 +130,13 @@ def audit(root, call=None, destination=None, link_checker=check_public_tiktok_ur
         return {"status": "PROVIDER_HISTORY_UNVERIFIED", "claims": len(claims)}
     sent_count = sum(post_id in sent for post_id in claims)
     error_count = sum(post_id in errors for post_id in claims)
-    public_candidates = [sent[pid] for pid in claims if pid in sent and sent[pid]]
+    public_candidates = [(pid, sent[pid]) for pid in claims if pid in sent and sent[pid]]
     # Bound external checks; rotate a small window across hourly runs.
     start = (datetime.now(timezone.utc).hour * 3) % max(1, len(public_candidates))
     window = (public_candidates[start:] + public_candidates[:start])[:3]
-    verified = [url for url in window if link_checker(url)]
+    verified_posts = [{"post_id": pid, "url": url}
+                      for pid, url in window if link_checker(url)]
+    verified = [item["url"] for item in verified_posts]
     return {
         "status": "BUFFER_PUBLIC_TIKTOK_CHECKED",
         "claims": len(claims),
@@ -145,6 +147,7 @@ def audit(root, call=None, destination=None, link_checker=check_public_tiktok_ur
         "tiktok_urls_checked": len(window),
         "public_tiktok_urls_verified": len(verified),
         "verified_urls": verified,
+        "verified_posts": verified_posts,
     }
 
 
@@ -154,7 +157,11 @@ def main():
     parser.add_argument("media_checkout")
     args = parser.parse_args()
     try:
-        print(json.dumps(audit(args.media_checkout), sort_keys=True))
+        result = audit(args.media_checkout)
+        if result.get("verified_posts"):
+            from .publication_evidence_store import persist_verified
+            result["durable_publication_evidence"] = persist_verified(args.media_checkout, result)
+        print(json.dumps(result, sort_keys=True))
     except Exception as exc:
         print(json.dumps({"status": "LOCK_HISTORY_INVALID", "error_type": type(exc).__name__}))
         return 2
