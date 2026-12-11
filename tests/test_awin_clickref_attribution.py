@@ -46,6 +46,8 @@ class AwinClickrefTests(unittest.TestCase):
         self.assertEqual(result["attributed_approved_chf_transactions"], 1)
         self.assertEqual(result["channel_attributed_transactions"]["dy3ko4nveu0o"], 1)
         self.assertEqual(result["channel_attributed_transactions"]["erco227"], 1)
+        self.assertEqual(result["offer_attributed_chf_transactions"][OFFER], 2)
+        self.assertEqual(result["offer_attributed_approved_chf_transactions"][OFFER], 1)
 
     def test_no_sales_remains_zero_and_duplicates_are_not_inflated(self):
         self.assertEqual(real_attribution([], CATALOG)["attributed_chf_transactions"], 0)
