@@ -78,7 +78,44 @@ class VerifiedMediaTests(unittest.TestCase):
             raise AssertionError("already delivered media must not be staged")
         with patch("src.verified_product_media.produce", side_effect=self.fake_produce):
             result = run(self.feed, self.proofs, self.output, self.checkout, now=NOW, stage_media=never)
-        self.assertEqual(result["status"], "ALL_IMAGES_ALREADY_CLAIMED")
+        self.assertEqual(result["status"], "ALL_MEDIA_ALREADY_CLAIMED")
+
+    def test_video_slot_uses_original_audio_and_technical_qa(self):
+        checked = NOW.replace(hour=12)
+        seen = []
+        def music(audio, seconds, seed):
+            Path(audio).write_bytes(b"original audio fixture")
+        def produce_video(manifest, output):
+            brief = json.loads(Path(manifest).read_text())
+            self.assertEqual(brief["audio_rights_evidence"], "dealradar_original_programmatic_synthesis")
+            self.assertTrue(brief["audio_sha256"])
+            video = Path(output) / "video.mp4"
+            video.write_bytes(b"video fixture")
+            return {"video": "video.mp4", "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+                    "technical_qa": {"status": "TECHNICAL_PASS"}}
+        def stage_video(path, receipt, checkout):
+            seen.append(json.loads(Path(receipt).read_text()))
+            self.assertEqual(Path(path).suffix, ".mp4")
+            return "STAGED"
+        with patch("src.verified_product_media.produce", side_effect=produce_video), \\
+             patch("src.producer.music", side_effect=music):
+            result = run(self.feed, self.proofs, self.output, self.checkout,
+                         now=checked, stage_media=stage_video)
+        self.assertEqual(result["videos_rendered"], 1)
+        self.assertEqual(result["videos_staged"], 1)
+        self.assertEqual(len(seen[0]["content_key"]), 64)
+
+    def test_video_qa_failure_does_not_publish(self):
+        checked = NOW.replace(hour=12)
+        def fake_music(audio, seconds, seed):
+            Path(audio).write_bytes(b"music")
+        with patch("src.verified_product_media.produce",
+                   return_value={"video": "broken.mp4", "video_sha256": "a" * 64,
+                                 "technical_qa": {"status": "BLOCKED"}}), \\
+             patch("src.producer.music", side_effect=fake_music):
+            result = run(self.feed, self.proofs, self.output, self.checkout,
+                         now=checked, stage_media=lambda *a: (_ for _ in ()).throw(AssertionError()))
+        self.assertEqual(result["videos_staged"], 0)
 
     def test_no_proof_no_render(self):
         self.proofs.write_text("{}")
