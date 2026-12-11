@@ -309,7 +309,8 @@ jobs:
               --feed "$RUNNER_TEMP/awin-products.csv" \
               --evidence "$RUNNER_TEMP/verified-product-evidence.json" \
               --out "$RUNNER_TEMP/verified-campaigns" \
-              --media-checkout media-worktree
+              --media-checkout media-worktree \
+              --priority "$RUNNER_TEMP/awin-merchant-priority.json"
           else
             echo VERIFIED_AFFILIATE_MEDIA_REQUIRES_PUBLIC_CATALOG
           fi
