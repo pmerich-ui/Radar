@@ -18,6 +18,7 @@ def assess(release, catalog, awin, *, now=None):
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     output = {"status": "PRODUCTION_NOT_YET_VERIFIED",
               "affiliate_distribution_verified": False,
+              "current_offer_verified": False,
               "awin_sales_observed": False,
               "awin_approved_chf_commissions_observed": False,
               "campaign_sale_attribution_verified": False}
@@ -36,8 +37,9 @@ def assess(release, catalog, awin, *, now=None):
         expiry = datetime.fromisoformat(offer["expires_at"].replace("Z", "+00:00"))
         verified = datetime.fromisoformat(offer["checked_at"].replace("Z", "+00:00"))
         if (expiry.tzinfo is None or verified.tzinfo is None
-                or not verified <= now < expiry):
+                or not verified <= now or not verified < expiry):
             return output
+        offer_current = now < expiry
         if float(offer["price"]) <= 0:
             return output
         link = urlsplit(offer["affiliate_url"])
@@ -72,16 +74,20 @@ def assess(release, catalog, awin, *, now=None):
         if handles != CHANNELS:
             return output
         output["affiliate_distribution_verified"] = True
-        output["status"] = "AFFILIATE_DISTRIBUTION_VERIFIED_SALES_PENDING"
+        output["current_offer_verified"] = offer_current
+        output["status"] = ("AFFILIATE_DISTRIBUTION_VERIFIED_SALES_PENDING" if offer_current
+                            else "AFFILIATE_DISTRIBUTION_VERIFIED_OFFER_RECHECK_REQUIRED")
         # A missing or failed read must not be mistaken for observed zero sales.
         if awin.get("status") != "AWIN_LEDGER_ENCRYPTED_SAVED":
-            output["status"] = "AFFILIATE_DISTRIBUTION_VERIFIED_SALES_UNVERIFIED"
+            if offer_current:
+                output["status"] = "AFFILIATE_DISTRIBUTION_VERIFIED_SALES_UNVERIFIED"
             return output
         seen = awin.get("transactions_observed_180d")
         approved = awin.get("approved_chf_transactions")
         if (not isinstance(seen, int) or isinstance(seen, bool) or seen < 0
                 or not isinstance(approved, int) or isinstance(approved, bool) or approved < 0):
-            output["status"] = "AFFILIATE_DISTRIBUTION_VERIFIED_SALES_UNVERIFIED"
+            if offer_current:
+                output["status"] = "AFFILIATE_DISTRIBUTION_VERIFIED_SALES_UNVERIFIED"
             return output
         output["awin_sales_observed"] = seen > 0
         output["awin_approved_chf_commissions_observed"] = approved > 0
