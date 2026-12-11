@@ -88,6 +88,8 @@ def real_attribution(rows, catalog):
         offer_id, advertiser, channel = item
         amount = row.get("commissionAmount")
         if (str(row.get("advertiserId", "")) != advertiser
+                or str(row.get("type", "")).lower() not in {"sale", "mobile sale"}
+                or str(row.get("commissionStatus", "")).lower() not in {"pending", "approved"}
                 or not isinstance(amount, dict) or amount.get("currency") != "CHF"):
             continue
         transaction_id = row.get("id")
