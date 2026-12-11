@@ -7,7 +7,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from src.verified_product_media import run
+from src.verified_product_media import run, rank_proven_rows
 
 NOW = datetime(2026, 12, 11, 10, 0, tzinfo=timezone.utc)
 
@@ -55,6 +55,18 @@ class VerifiedMediaTests(unittest.TestCase):
         image = Path(output) / "ad.png"
         image.write_bytes(b"valid only for stub")
         return {"image": "ad.png", "image_sha256": hashlib.sha256(image.read_bytes()).hexdigest()}
+
+    def test_verified_sales_only_rank_affiliate_media_candidates(self):
+        priority = self.root / "priority.json"
+        priority.write_text(json.dumps([
+            {"advertiser_id": "123", "approved_sales": 3},
+            {"advertiser_id": "789", "approved_sales": 1}
+        ]))
+        rows = [{"merchant_id": "789"}, {"merchant_id": "123"}]
+        self.assertEqual(rank_proven_rows(rows, priority)[0]["merchant_id"], "123")
+        priority.write_text(json.dumps([
+            {"advertiser_id": "123", "approved_sales": "unverified"}]))
+        self.assertEqual(rank_proven_rows(rows, priority), rows)
 
     def test_stages_only_proven_image_with_affiliate_flags(self):
         receipts = []
