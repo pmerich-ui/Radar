@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from .awin_transaction_report import fetch
+from .awin_clickref_attribution import real_attribution
 
 MAGIC = b"DR-AWIN-LEDGER-v1\n"
 AAD = b"pmerich-ui/Radar/awin-ledger/v1"
@@ -161,7 +162,8 @@ def merchant_priority(db: sqlite3.Connection) -> list[dict]:
 
 
 def run(state_path: Path, token: str, publisher: str, now: datetime,
-        priority_path: Path | None = None, reader=fetch, key_secret: str | None = None) -> dict:
+        priority_path: Path | None = None, reader=fetch, key_secret: str | None = None,
+        attribution_catalog: Path | None = None) -> dict:
     if not token or not publisher.isdigit():
         raise ValueError("AWIN_CONFIGURATION_MISSING")
     key = encryption_key(key_secret if key_secret is not None else token)
@@ -176,6 +178,12 @@ def run(state_path: Path, token: str, publisher: str, now: datetime,
             if not isinstance(result, list):
                 raise ValueError("UNEXPECTED_TRANSACTION_RESPONSE")
             rows.extend(result)
+        # Attribution requires recorded Awin transactions, not traffic estimates.
+        # The public product catalog contains only approved publisher links.
+        attribution = None
+        if attribution_catalog is not None:
+            catalog = json.loads(Path(attribution_catalog).read_text(encoding="utf-8"))
+            attribution = real_attribution(rows, catalog)
         outcome = apply_transactions(db, rows, now.astimezone(timezone.utc).isoformat())
         # Counts are safe to disclose; transaction IDs, values and individual
         # merchant information remain encrypted and are never logged.
@@ -207,7 +215,8 @@ def run(state_path: Path, token: str, publisher: str, now: datetime,
             "ledger_total_transactions": ledger_transactions,
             "approved_chf_transactions": approved_chf,
             "sale_evidence_status": ("AWIN_RECORDED_TRANSACTIONS" if observed_180d
-                                     else "NO_AWIN_TRANSACTIONS_OBSERVED_180D")}
+                                     else "NO_AWIN_TRANSACTIONS_OBSERVED_180D"),
+            **(attribution if attribution is not None else {})}
 
 
 def main() -> int:
@@ -215,21 +224,28 @@ def main() -> int:
     parser.add_argument("--state", required=True)
     parser.add_argument("--priority-out")
     parser.add_argument("--summary-out")
+    parser.add_argument("--attribution-catalog")
     args = parser.parse_args()
     try:
+        options = {"key_secret": os.getenv("AWIN_LEDGER_KEY") or None}
+        if args.attribution_catalog:
+            options["attribution_catalog"] = Path(args.attribution_catalog)
         result = run(
             Path(args.state), os.getenv("AWIN_API_TOKEN", "").strip(),
             os.getenv("AWIN_PUBLISHER_ID", "3142204").strip(),
             datetime.now(timezone.utc),
             Path(args.priority_out) if args.priority_out else None,
-            key_secret=os.getenv("AWIN_LEDGER_KEY") or None,
+            **options,
         )
         if args.summary_out:
             # The optional status export is produced only when requested.
             # Legacy CLI uses and mocked test runners need no extra fields.
             public_aggregate = {"status": "AWIN_LEDGER_ENCRYPTED_SAVED",
                                 "transactions_observed_180d": result["transactions_observed_180d"],
-                                "approved_chf_transactions": result["approved_chf_transactions"]}
+                                "approved_chf_transactions": result["approved_chf_transactions"],
+                                "attributed_chf_transactions": result.get("attributed_chf_transactions", 0),
+                                "attributed_approved_chf_transactions": result.get("attributed_approved_chf_transactions", 0),
+                                "channel_attributed_transactions": result.get("channel_attributed_transactions", {})}
             destination = Path(args.summary_out)
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(json.dumps(public_aggregate) + "\n", encoding="utf-8")
