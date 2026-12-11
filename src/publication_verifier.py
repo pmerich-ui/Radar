@@ -3,35 +3,72 @@ import json
 import os
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import Request, build_opener
+from .awin_promotions import NoRedirect
 
 
 class IncompleteProviderHistory(ValueError):
     pass
 
 
-def provider_ids(call, organization_id, channel_id, status):
-    """Read one complete provider page; fail closed rather than miss older posts."""
+def provider_posts(call, organization_id, channel_id, status):
+    """Return complete scoped post results in one read-only provider query."""
     if status not in ("sent", "error"):
         raise ValueError("INVALID_STATUS")
+    fields = "id status externalLink" if status == "sent" else "id status"
     query = (
         "query { posts(input: {organizationId: " + json.dumps(organization_id)
         + ", filter: {channelIds: [" + json.dumps(channel_id)
-        + "], status: [" + status + "]}}, first: 100) { edges { node { id status } } "
-        "pageInfo { hasNextPage } } }"
+        + "], status: [" + status + "]}}, first: 100) { edges { node { "
+        + fields + " } } pageInfo { hasNextPage } } }"
     )
     posts = call(query).get("posts")
     if (not isinstance(posts, dict) or not isinstance(posts.get("edges"), list)
             or not isinstance(posts.get("pageInfo"), dict)
             or posts["pageInfo"].get("hasNextPage") is not False):
         raise IncompleteProviderHistory("PROVIDER_HISTORY_INCOMPLETE")
-    ids = set()
+    records = {}
     for edge in posts["edges"]:
         node = edge.get("node") if isinstance(edge, dict) else None
         if (not isinstance(node, dict) or not isinstance(node.get("id"), str)
-                or node.get("status") != status or node["id"] in ids):
+                or node.get("status") != status or node["id"] in records):
             raise IncompleteProviderHistory("PROVIDER_HISTORY_INVALID")
-        ids.add(node["id"])
-    return ids
+        external = node.get("externalLink")
+        if external is not None and not isinstance(external, str):
+            raise IncompleteProviderHistory("INVALID_EXTERNAL_LINK")
+        records[node["id"]] = external
+    return records
+
+
+def provider_ids(call, organization_id, channel_id, status):
+    """Compatibility helper for existing read-only provider status tests."""
+    return set(provider_posts(call, organization_id, channel_id, status))
+
+
+def check_public_tiktok_url(url, opener=None):
+    """Independently test a claimed public TikTok page, never infer from Buffer."""
+    if not isinstance(url, str) or len(url) > 512:
+        return False
+    p = urlsplit(url)
+    if (p.scheme != "https" or p.hostname not in ("www.tiktok.com", "tiktok.com")
+            or p.username or p.password or p.port not in (None, 443)):
+        return False
+    match = re.fullmatch(r"/@dy3ko4nveu0o/video/(\\d{12,24})/?", p.path)
+    if not match:
+        return False
+    # Do not forward tracking query strings, cookies or credentials.
+    clean = "https://www.tiktok.com" + p.path
+    if opener is None:
+        opener = build_opener(NoRedirect()).open
+    try:
+        with opener(Request(clean, headers={"User-Agent": "Mozilla/5.0 (compatible; DealRadarPublicCheck/1.0)"}), timeout=12) as response:
+            if response.status != 200 or "text/html" not in response.headers.get("Content-Type", ""):
+                return False
+            body = response.read(524288).decode("utf-8", errors="replace")
+            return match.group(1) in body and "dy3ko4nveu0o" in body
+    except (OSError, ValueError, TypeError):
+        return False
 
 
 def read_claims(root):
@@ -56,7 +93,7 @@ def read_claims(root):
     return claims
 
 
-def audit(root, call=None, destination=None):
+def audit(root, call=None, destination=None, link_checker=check_public_tiktok_url):
     """No publish mutation, no TikTok URL inference, and no credential logging."""
     claims = read_claims(root)
     if not claims:
@@ -74,21 +111,25 @@ def audit(root, call=None, destination=None):
         org, channel = destination
         if not org or not channel:
             raise ValueError("DESTINATION_UNVERIFIED")
-        sent = provider_ids(call, org, channel, "sent")
+        sent = provider_posts(call, org, channel, "sent")
         errors = provider_ids(call, org, channel, "error")
-        if sent & errors:
+        if set(sent) & errors:
             raise IncompleteProviderHistory("CONFLICTING_POST_STATES")
     except Exception:
         return {"status": "PROVIDER_HISTORY_UNVERIFIED", "claims": len(claims)}
     sent_count = sum(post_id in sent for post_id in claims)
     error_count = sum(post_id in errors for post_id in claims)
+    public_candidates = [sent[pid] for pid in claims if pid in sent and sent[pid]]
+    verified = [url for url in public_candidates if link_checker(url)]
     return {
-        "status": "BUFFER_STATUS_CHECKED_PUBLIC_TIKTOK_UNVERIFIED",
+        "status": "BUFFER_PUBLIC_TIKTOK_CHECKED",
         "claims": len(claims),
         "buffer_sent": sent_count,
         "buffer_error": error_count,
         "buffer_not_confirmed": len(claims) - sent_count - error_count,
-        "public_tiktok_urls_verified": 0,
+        "tiktok_urls_from_buffer": len(public_candidates),
+        "public_tiktok_urls_verified": len(verified),
+        "verified_urls": verified,
     }
 
 
