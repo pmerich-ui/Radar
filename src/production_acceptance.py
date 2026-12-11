@@ -95,11 +95,16 @@ def assess(release, catalog, awin, *, now=None):
         output["awin_approved_chf_commissions_observed"] = approved > 0
         attributed = awin.get("attributed_chf_transactions", 0)
         attributed_approved = awin.get("attributed_approved_chf_transactions", 0)
+        by_offer = awin.get("offer_attributed_chf_transactions", {})
+        approved_by_offer = awin.get("offer_attributed_approved_chf_transactions", {})
+        offer_seen = by_offer.get(product_id, 0) if isinstance(by_offer, dict) else None
+        offer_approved = approved_by_offer.get(product_id, 0) if isinstance(approved_by_offer, dict) else None
         if (type(attributed) is int and type(attributed_approved) is int
-                and 0 <= attributed_approved <= approved
-                and attributed_approved <= attributed <= seen):
-            output["channel_link_sale_attribution_verified"] = attributed > 0
-            output["channel_link_approved_commission_verified"] = attributed_approved > 0
+                and type(offer_seen) is int and type(offer_approved) is int
+                and 0 <= offer_approved <= offer_seen <= attributed <= seen
+                and offer_approved <= attributed_approved <= approved):
+            output["channel_link_sale_attribution_verified"] = offer_seen > 0
+            output["channel_link_approved_commission_verified"] = offer_approved > 0
         if approved:
             # Awing clickRef proves an attributed landing-link transaction,
             # not which exact individual TikTok video caused it.
