@@ -245,7 +245,9 @@ def main() -> int:
                                 "approved_chf_transactions": result["approved_chf_transactions"],
                                 "attributed_chf_transactions": result.get("attributed_chf_transactions", 0),
                                 "attributed_approved_chf_transactions": result.get("attributed_approved_chf_transactions", 0),
-                                "channel_attributed_transactions": result.get("channel_attributed_transactions", {})}
+                                "channel_attributed_transactions": result.get("channel_attributed_transactions", {}),
+                                "offer_attributed_chf_transactions": result.get("offer_attributed_chf_transactions", {}),
+                                "offer_attributed_approved_chf_transactions": result.get("offer_attributed_approved_chf_transactions", {})}
             destination = Path(args.summary_out)
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(json.dumps(public_aggregate) + "\n", encoding="utf-8")
