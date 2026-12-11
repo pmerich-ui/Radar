@@ -127,6 +127,7 @@ def select_verified(feed, proofs, *, now=None, limit=MAX_ITEMS):
         offer = {
             "id": identifier, "title": brief["title"], "merchant": brief["merchant"],
             "url": url, "status": "verified", "affiliate": True,
+            "evidence_url": brief["product_url"],
             "price_chf": price, "verified_at": checked.isoformat(),
             "valid_until": expires.isoformat()
         }
