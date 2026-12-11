@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/agent-task-queue.yml'
       - 'src/merchant_campaign_runner.py'
+      - 'src/verified_offer_catalog.py'
+      - 'src/merchant_evidence_builder.py'
       - 'src/awin_priority.py'
       - 'src/awin_sales_ledger.py'
       - 'src/publication_verifier.py'
@@ -92,7 +94,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          persist-credentials: false
+          persist-credentials: true
       - uses: actions/checkout@v5
         with:
           ref: dealradar-media
@@ -236,6 +238,36 @@ jobs:
           awin_offer_enrichment.main(snapshot)
           merchant_campaign_runner.main(snapshot)
           PY
+      - name: Independently check current CHF feed against live merchant product facts
+        continue-on-error: true
+        run: |
+          if [ -s "$RUNNER_TEMP/awin-products.csv" ]; then
+            python -m src.merchant_evidence_builder \
+              --feed "$RUNNER_TEMP/awin-products.csv" \
+              --out "$RUNNER_TEMP/verified-product-evidence.json"
+          else
+            echo AWIN_MERCHANT_EVIDENCE_FEED_UNAVAILABLE
+          fi
+      - name: Publish only current evidence-matched product offers to both websites
+        continue-on-error: true
+        run: |
+          if [ -s "$RUNNER_TEMP/verified-product-evidence.json" ]; then
+            if python -m src.verified_offer_catalog \
+              --feed "$RUNNER_TEMP/awin-products.csv" \
+              --evidence "$RUNNER_TEMP/verified-product-evidence.json" \
+              --docs-out docs/offers.json \
+              --site-out site/deals.json; then
+              git config user.name 'dealradar-agent-bot'
+              git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+              git add -- docs/offers.json site/deals.json
+              if ! git diff --cached --quiet; then
+                git commit -m 'Refresh independently verified CHF affiliate offers'
+                git push origin HEAD:refs/heads/main
+              fi
+            fi
+          else
+            echo VERIFIED_CATALOG_NO_PRIVATE_EVIDENCE
+          fi
       - name: Persist durable merchant progress
         continue-on-error: true
         run: |
