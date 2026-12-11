@@ -85,5 +85,19 @@ class AwinLedgerTests(unittest.TestCase):
             self.assertEqual(rank_offers(offers, {}, path), offers)
 
 
+    def test_cli_key_does_not_override_transaction_reader(self):
+        import os
+        from unittest.mock import patch
+        from src.awin_sales_ledger import main
+        secret = "separate-fixed-ledger-key-is-long-enough"
+        with patch("sys.argv", ["awin_sales_ledger", "--state", "/tmp/example.enc"]), \
+             patch.dict(os.environ, {"AWIN_API_TOKEN": SECRET, "AWIN_LEDGER_KEY": secret}), \
+             patch("src.awin_sales_ledger.run", return_value={"new": 0}) as mocked:
+            self.assertEqual(main(), 0)
+        self.assertEqual(len(mocked.call_args.args), 5)
+        self.assertEqual(mocked.call_args.kwargs["key_secret"], secret)
+
+
+
 if __name__ == "__main__":
     unittest.main()
