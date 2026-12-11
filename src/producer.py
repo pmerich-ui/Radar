@@ -37,7 +37,15 @@ CATALOG=[
 ("en","SSD storage","compatibility","Before buying a new SSD","Check the interface|Check physical form factor|Compare warranty coverage"),
 ("de","SSDs","Einbau","SSD-Angebote richtig prüfen","Schnittstelle kontrollieren|Baugrösse prüfen|Garantie vergleichen"),
 ("en","Monitors","display","Three monitor checks","Compare resolution at screen size|Check refresh rate and ports|Read pixel return terms"),
-("de","Monitore","Bildschirm","Monitor im Angebot?","Auflösung prüfen|Bildfrequenz und Anschlüsse kontrollieren|Rückgabe bei Pixelfehlern prüfen")
+("de","Monitore","Bildschirm","Monitor im Angebot?","Auflösung prüfen|Bildfrequenz und Anschlüsse kontrollieren|Rückgabe bei Pixelfehlern prüfen"),
+["de","Bürostühle","Ergonomie","Bürostuhl kaufen?","Sitzhöhe prüfen|Verstellbare Rückenlehne vergleichen|Rückgabebedingungen lesen"],
+["de","Drucker","Verbrauchskosten","Drucker: Was kostet der Betrieb?","Patronenpreise vergleichen|Reichweite prüfen|Duplexfunktion kontrollieren"],
+["de","Koffer","Abmessungen","Koffer vor dem Kauf prüfen","Aussenmasse messen|Leergewicht vergleichen|Rollen und Griffe prüfen"],
+["de","Fahrradbeleuchtung","Kompatibilität","Velolicht richtig auswählen","Befestigung prüfen|Akkulaufzeit vergleichen|Zulässigkeit kontrollieren"],
+["de","Luftreiniger","Filter","Luftreiniger: Filterkosten beachten","Raumgrösse prüfen|Ersatzfilterpreise vergleichen|Geräuschangaben lesen"],
+["de","Werkzeug","Akkusystem","Akkuwerkzeug im Angebot?","Akkusystem vergleichen|Lieferumfang prüfen|Ersatzakkupreise beachten"],
+["de","Matratzen","Rückgabe","Matratze online kaufen?","Masse kontrollieren|Probeschlafbedingungen lesen|Rücktransport klären"],
+["de","Zahnbürsten","Ersatzköpfe","Elektrische Zahnbürste vergleichen","Passende Bürstenköpfe prüfen|Ersatzkopfpreise vergleichen|Ladezubehör kontrollieren"]
 ]
 FONTS=["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
 PALETTES=[("#071c2a","#13dcc0"),("#21112f","#ffc25b"),("#142725","#8bea9c"),("#251928","#ff9fbf")]

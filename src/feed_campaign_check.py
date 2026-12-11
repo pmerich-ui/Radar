@@ -25,8 +25,8 @@ def main():
             counts["product_link_present"]+=1
             if not valid_url(row.get("merchant_image_url")):
                 counts["image_missing"]+=1
-                continue
-            counts["image_url_present"]+=1
+            else:
+                counts["image_url_present"]+=1
             key=hashlib.sha256((str(row.get("merchant_id",""))+":"+row["aw_product_id"]).encode()).hexdigest()
             manifest=path.parent/"merchant-evidence"/(key+".json")
             if not manifest.is_file():
