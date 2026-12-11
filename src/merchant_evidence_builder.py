@@ -11,6 +11,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import json
+import os
 from pathlib import Path
 import time
 from urllib.parse import parse_qs, urlsplit
@@ -19,6 +20,7 @@ from urllib.robotparser import RobotFileParser
 from .awin_promotions import valid_url
 from .merchant_campaign_runner import read
 from .merchant_product_data import extract
+from .firecrawl_merchant import FirecrawlFallback
 
 PUBLISHER = "3142204"
 
@@ -49,13 +51,16 @@ def _affiliate_from_feed(row):
     return params.get("a") == [PUBLISHER] and params.get("m") == [str(row.get("merchant_id"))]
 
 
-def collect(feed, *, now=None, reader=read, limit=50):
+def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
     """Use a bounded number of current merchant pages, never feed metadata alone."""
     if not 1 <= limit <= 50:
         raise ValueError("INVALID_LIMIT")
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     found, counters, robots = {}, {"checked": 0, "eligible": 0, "blocked": 0}, {}
     reasons = Counter()
+    fallback_errors = Counter()
+    fallback_attempts = 0
+    fallback_successes = 0
     with Path(feed).open("r", encoding="utf-8-sig", newline="") as stream:
         rows = csv.DictReader(stream)
         for row in rows:
@@ -85,10 +90,30 @@ def collect(feed, *, now=None, reader=read, limit=50):
                 rules = robots[host]
                 if not rules.can_fetch("DealRadarProductResearch", url):
                     raise ValueError("ROBOTS_DISALLOWED")
-                products = extract(reader(url, {host}, lambda u: rules.can_fetch("DealRadarProductResearch", u)), url)
-                exact = [p for p in products if p.get("price") is not None
-                         and Decimal(str(p["price"])) == feed_price
-                         and p.get("swiss_delivery_hint") is True and p.get("in_stock") is True]
+                allowed = lambda u: rules.can_fetch("DealRadarProductResearch", u)
+                products = extract(reader(url, {host}, allowed), url)
+                def matching(items):
+                    return [p for p in items if p.get("price") is not None
+                            and Decimal(str(p["price"])) == feed_price
+                            and p.get("swiss_delivery_hint") is True
+                            and p.get("in_stock") is True]
+                exact = matching(products)
+                # A rendered page may expose JSON-LD absent from the static HTML.
+                # Do not bypass a robots rejection, a blocked direct fetch, or
+                # the same exact CHF price / CH delivery proof requirements.
+                if not exact and fallback is not None and fallback.enabled():
+                    fallback_attempts += 1
+                    try:
+                        rendered = extract(fallback(url, {host}, allowed), url)
+                        if rendered:
+                            products = rendered
+                            exact = matching(products)
+                            fallback_successes += int(bool(exact))
+                    except (ValueError, OSError, TypeError) as exc:
+                        error = str(exc)
+                        if not error.startswith("FIRECRAWL_"):
+                            error = "FIRECRAWL_UNEXPECTED_FAILURE"
+                        fallback_errors[error] += 1
                 if not products:
                     raise ValueError("NO_STRUCTURED_CHF_IN_STOCK_OFFER")
                 if not any(Decimal(str(p["price"])) == feed_price for p in products):
@@ -117,6 +142,9 @@ def collect(feed, *, now=None, reader=read, limit=50):
             if counters["checked"] < limit:
                 time.sleep(0.5)
     counters["blocked_reasons"] = dict(reasons)
+    counters["firecrawl_attempts"] = fallback_attempts
+    counters["firecrawl_approved"] = fallback_successes
+    counters["firecrawl_failures"] = dict(fallback_errors)
     return counters, found
 
 
@@ -126,7 +154,12 @@ def main():
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     try:
-        counters, proofs = collect(args.feed)
+        daily_quota = int(os.getenv("FIRECRAWL_DAILY_MAX", "0"))
+        fallback = FirecrawlFallback(
+            os.getenv("FIRECRAWL_MEDIA_CHECKOUT", "media-worktree"),
+            limit=daily_quota,
+        )
+        counters, proofs = collect(args.feed, fallback=fallback)
         output = Path(args.out)
         output.parent.mkdir(parents=True, exist_ok=True)
         # The complete content is private and only used within the current runner.
