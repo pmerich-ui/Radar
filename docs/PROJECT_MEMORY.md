@@ -1,3 +1,17 @@
+## 11.12.2026 – Awin JSONL/Feed-Import live repariert; Produkt- und Umsatzblockade bleibt
+
+- **PR #83** (Commit `0690eb5ad89ea2be35fd5768d609322547aed45e`): Restriktives `Accept: application/json` beim JSONL-Download durch `Accept: */*` ersetzt; nachfolgende Live-Läufe melden nun `AWIN_ENHANCED_CHECKED` ohne HTTP 406, aber bislang 0 passende Produktkandidaten.
+- **PR #84** (`9e8cbfa9bfb59d6a078fcc9269c63f7a203172af`): Offizielle Awin-Feed-Liste und maximal zwei weitere aktive CHF/CH-Feeds dem bestehenden Import hinzugefügt.
+- **PR #85** (`0fe67279b56fbe350353192aa55538e8b58aa7d0`): Dokumentierter Legacy-Fallback `productdata.awin.com/datafeed/list/apikey/...` bei FeedList-HTTP-Fehler; danach Live-Test `48793574008`: HTTP 401, keine Zusatzfeeds.
+- **PR #86** (`54f6167c88812c953f8864a5e050c4174149d488`): Den bereits nachgewiesen funktionierenden privaten Awin-Downloadschlüssel (nur im Speicher, keine Offenlegung) für die FeedListe bevorzugen. Live-Test `48794219569`: tatsächlich 1 aktiv zugänglicher zusätzlicher Schweizer Feed ermittelt, aber vor Import `ValueError` wegen Spaltenabweichung.
+- **PR #87** (`ca89e448581bfe9d792b6fbdfb2e6c91eaac3a44`): Optionale CSV-Spalten unterschiedlicher Händler sicher auf gemeinsames Schema abbilden, kritische Pflichtfelder unverändert erhalten. Quality Gate `48794785689` erfolgreich.
+- **Abschliessender Live-Nachweis**: https://github.com/pmerich-ui/Radar/actions/runs/48794959548 – Job erfolgreich abgeschlossen. `AWIN_FEED_ROWS_SCANNED=182633`, `AWIN_FEED_CHF_PRICE_ROWS=13` im Stammfeed; **zusätzlicher CH-Feed vollständig abgerufen** (`AWIN_FEED_ROWS_SCANNED=13`, `AWIN_FEED_CHF_PRICE_ROWS=0`, `AWIN_FEED_APPEND_MODE=True`, `AWIN_EXTRA_CH_FEEDS_CHECKED attempted=1 succeeded=1 failures={}`). Enhanced-API weiter `products_candidates=0`. Strenge aktuelle Händler-Evidenzprüfung `checked=13 eligible=0 blocked=13` (`NO_STRUCTURED_CHF_IN_STOCK_OFFER`). Website-Catalog `NO_VERIFIED_PRODUCTS published=0`, daher **keine neuen Produktvideos** und keine Affiliate-Umsätze nachgewiesen.
+- Publisher zeigt weiterhin `EXISTING_DELIVERY_LOCK_RECONCILE_ONLY` für bereits versendeten generischen Tipp und `SECONDARY_NOT_A_VERIFIED_AFFILIATE_AD` für Zweitkanal. Keine blinde Wiederveröffentlichung.
+- **Präziser nächster Engpass:** weitere tatsächlich provisionsfähige Schweizer Händlerprogramme/CHF-Feeds oder auf Händlerseiten unabhängig nachweisbare CHF-In-Stock-Angebote mit Schweizer Lieferbarkeit. Das lässt sich nicht durch erneute Versuche desselben erfolgreich abgerufenen 13-zeiligen Nicht-CHF-Feeds reparieren.
+- **Status:** `PRODUCTION_NOT_YET_VERIFIED`. Erfolgreiche technische Jobs sind nicht gleichbedeutend mit erfolgten Transaktionen, Provisionen oder erfolgreichem End-to-End-Affiliate-Verkauf.
+
+---
+
 ## 11.12.2026 – V15.0 aktiviert, Zwei-Kanal-Code und Awin-JSONL-Korrektur
 
 - **Master-Prompt V15.0** aus der vom Nutzer gelieferten Datei vollständig und unverändert abgelegt unter `docs/MASTER_PROMPT_V15.md`.
