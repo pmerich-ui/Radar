@@ -57,7 +57,7 @@ def provider_ids(call, organization_id, channel_id, status):
     return set(provider_posts(call, organization_id, channel_id, status))
 
 
-def check_public_tiktok_url(url, opener=None):
+def check_public_tiktok_url(url, opener=None, channel_handle="dy3ko4nveu0o"):
     """Independently test a claimed public TikTok page, never infer from Buffer."""
     if not isinstance(url, str) or len(url) > 512:
         return False
@@ -65,7 +65,9 @@ def check_public_tiktok_url(url, opener=None):
     if (p.scheme != "https" or p.hostname not in ("www.tiktok.com", "tiktok.com")
             or p.username or p.password or p.port not in (None, 443)):
         return False
-    match = re.fullmatch(r"/@dy3ko4nveu0o/video/(\d{12,24})/?", p.path)
+    if channel_handle not in ("dy3ko4nveu0o", "erco227"):
+        return False
+    match = re.fullmatch(r"/@" + re.escape(channel_handle) + r"/video/(\d{12,24})/?", p.path)
     if not match:
         return False
     # Do not forward tracking query strings, cookies or credentials.
@@ -77,22 +79,30 @@ def check_public_tiktok_url(url, opener=None):
             if response.status != 200 or "text/html" not in response.headers.get("Content-Type", ""):
                 return False
             body = response.read(524288).decode("utf-8", errors="replace")
-            return match.group(1) in body and "dy3ko4nveu0o" in body
+            return match.group(1) in body and channel_handle in body
     except (OSError, ValueError, TypeError):
         return False
 
 
-def read_claims(root):
+def read_claims(root, channel_handle="dy3ko4nveu0o"):
     """Only trust durable locks, not the staged receipt or a transient local DB."""
     locks = Path(root) / "delivery-locks"
     if not locks.is_dir():
         return []
     claims = []
     for marker in sorted(locks.glob("*.json")):
-        if not re.fullmatch(r"[a-f0-9]{64}\.json", marker.name):
+        if re.fullmatch(r"[a-f0-9]{64}\.erco227\.json", marker.name):
+            if channel_handle != "erco227":
+                continue
+            expected_digest = marker.name[:64]
+        elif re.fullmatch(r"[a-f0-9]{64}\.json", marker.name):
+            if channel_handle != "dy3ko4nveu0o":
+                continue
+            expected_digest = marker.name[:64]
+        else:
             raise ValueError("INVALID_DELIVERY_LOCK")
         record = json.loads(marker.read_text(encoding="utf-8"))
-        if not isinstance(record, dict) or record.get("sha256") != marker.stem:
+        if not isinstance(record, dict) or record.get("sha256") != expected_digest:
             raise ValueError("INVALID_DELIVERY_LOCK")
         if record.get("status") == "SCHEDULED":
             post_id = record.get("post_id")
@@ -104,9 +114,9 @@ def read_claims(root):
     return claims
 
 
-def audit(root, call=None, destination=None, link_checker=check_public_tiktok_url):
+def audit(root, call=None, destination=None, link_checker=check_public_tiktok_url, *, channel_handle="dy3ko4nveu0o"):
     """No publish mutation, no TikTok URL inference, and no credential logging."""
-    claims = read_claims(root)
+    claims = read_claims(root, channel_handle=channel_handle)
     if not claims:
         return {"status": "NO_SCHEDULED_POSTS", "claims": 0}
     if not os.getenv("BUFFER_API_KEY") and call is None:
@@ -115,7 +125,7 @@ def audit(root, call=None, destination=None, link_checker=check_public_tiktok_ur
         if destination is None:
             from .buffer_worker import configure_destination
             from . import buffer_delivery
-            configure_destination()
+            configure_destination(target=channel_handle)
             destination = (buffer_delivery.ORG, buffer_delivery.CHANNEL)
         if call is None:
             from .buffer_api import call as call
@@ -134,8 +144,9 @@ def audit(root, call=None, destination=None, link_checker=check_public_tiktok_ur
     # Bound external checks; rotate a small window across hourly runs.
     start = (datetime.now(timezone.utc).hour * 3) % max(1, len(public_candidates))
     window = (public_candidates[start:] + public_candidates[:start])[:3]
-    verified_posts = [{"post_id": pid, "url": url}
-                      for pid, url in window if link_checker(url)]
+    verified_posts = [{"post_id": pid, "url": url, **({"channel_handle": channel_handle} if channel_handle == "erco227" else {})}
+                      for pid, url in window if (link_checker(url) if channel_handle == "dy3ko4nveu0o"
+                                                  else link_checker(url, channel_handle=channel_handle))]
     verified = [item["url"] for item in verified_posts]
     return {
         "status": "BUFFER_PUBLIC_TIKTOK_CHECKED",
@@ -161,7 +172,11 @@ def main():
         if result.get("verified_posts"):
             from .publication_evidence_store import persist_verified
             result["durable_publication_evidence"] = persist_verified(args.media_checkout, result)
-        print(json.dumps(result, sort_keys=True))
+        second = audit(args.media_checkout, channel_handle="erco227")
+        if second.get("verified_posts"):
+            from .publication_evidence_store import persist_verified
+            second["durable_publication_evidence"] = persist_verified(args.media_checkout, second)
+        print(json.dumps({"primary": result, "secondary": second}, sort_keys=True))
     except Exception as exc:
         print(json.dumps({"status": "LOCK_HISTORY_INVALID", "error_type": type(exc).__name__}))
         return 2
