@@ -17,6 +17,7 @@ import tempfile
 from urllib.parse import urlsplit
 
 from .product_campaign import validate
+from .awin_clickref_attribution import tagged_link
 
 MAX_ITEMS = 50
 MAX_FEED_AGE = timedelta(hours=6)
@@ -129,6 +130,17 @@ def select_verified(feed, proofs, *, now=None, limit=MAX_ITEMS):
             "price_chf": price, "verified_at": checked.isoformat(),
             "valid_until": expires.isoformat()
         }
+        # Publisher-authenticated Awin URL: per-channel clickref changes
+        # attribution only, never the merchant destination or price.
+        # Unsupported feed-link types remain untagged and must not be
+        # represented as channel-attributed transactions.
+        try:
+            offer["channel_links"] = {
+                "dy3ko4nveu0o": tagged_link(url, identifier, "dy3ko4nveu0o"),
+                "erco227": tagged_link(url, identifier, "erco227"),
+            }
+        except ValueError:
+            pass
         shipping = brief.get("shipping_chf")
         if shipping is not None:
             try:
