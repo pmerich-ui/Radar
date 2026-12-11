@@ -28,6 +28,8 @@ on:
       - 'tests/test_affiliate_worker_configuration.py'
       - 'src/firecrawl_merchant.py'
       - 'src/awin_stream_import.py'
+      - 'src/awin_ch_feed_aggregator.py'
+      - 'tests/test_awin_ch_feed_aggregator.py'
       - 'src/awin_enhanced_feed.py'
       - 'tests/test_awin_enhanced_feed.py'
       - 'tests/test_firecrawl_merchant.py'
@@ -94,6 +96,7 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_awin_promotions.py' -v
           python -m unittest discover -s tests -p 'test_awin_enhanced_feed.py' -v
+          python -m unittest discover -s tests -p 'test_awin_ch_feed_aggregator.py' -v
       - name: Test Awin queue integration
         run: python -m unittest discover -s tests -p 'test_awin_queue_integration.py' -v
       - name: Test Buffer delivery and ambiguous-publish protection

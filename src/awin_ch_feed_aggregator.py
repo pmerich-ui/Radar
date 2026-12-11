@@ -1,0 +1,91 @@
+"""Bounded retrieval of active Swiss Awin feed URLs using the existing secret.
+
+Retrieve only authenticated feedList metadata and allowlisted productdata hosts.
+Do not print credentials, feed URLs or any individual tracking identifiers.
+"""
+import csv
+import io
+import os
+from urllib.parse import quote, urlsplit
+from urllib.request import Request, build_opener, HTTPSHandler
+from .awin_promotions import NoRedirect
+from .awin_stream_import import run as import_feed
+
+MAX_LIST_BYTES = 5_000_000
+MAX_EXTRA_FEEDS = 2
+
+
+def authorized_feed_url(value):
+    if not isinstance(value, str) or len(value) > 4096:
+        return False
+    try:
+        parsed = urlsplit(value)
+        return (parsed.scheme == "https" and parsed.hostname in
+                {"productdata.awin.com", "productdata.awin1.com"}
+                and not parsed.username and not parsed.password and
+                parsed.port in (None, 443))
+    except ValueError:
+        return False
+
+
+def select_ch_feeds(rows, existing_url="", limit=MAX_EXTRA_FEEDS):
+    if not 0 <= limit <= MAX_EXTRA_FEEDS:
+        raise ValueError("AWIN_EXTRA_FEED_LIMIT")
+    candidates = []
+    seen = {existing_url.strip()} if existing_url else set()
+    for item in rows:
+        if not isinstance(item, dict):
+            continue
+        url = (item.get("URL") or "").strip()
+        if (str(item.get("Membership Status", "")).strip().lower() != "active"
+                or str(item.get("Primary Region", "")).strip().upper() != "CH"
+                or str(item.get("Datafeed Format", "")).strip().lower() != "awin"
+                or not authorized_feed_url(url) or url in seen):
+            continue
+        seen.add(url)
+        candidates.append((str(item.get("Last Imported", "")), url))
+    candidates.sort(reverse=True)
+    return [url for _, url in candidates[:limit]]
+
+
+def retrieve_feed_list(key, *, opener=None):
+    if not isinstance(key, str) or not key.strip() or len(key) > 500:
+        raise ValueError("AWIN_DATAFEED_KEY_MISSING")
+    if opener is None:
+        opener = build_opener(HTTPSHandler(), NoRedirect()).open
+    endpoint = ("https://ui.awin.com/productdata-darwin-download/publisher/3142204/"
+                + quote(key.strip(), safe="") + "/1/feedList")
+    with opener(Request(endpoint, method="GET"), timeout=30) as response:
+        raw = response.read(MAX_LIST_BYTES + 1)
+    if len(raw) > MAX_LIST_BYTES:
+        raise ValueError("AWIN_FEED_LIST_SIZE_LIMIT")
+    return list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
+
+
+def enrich(*, key=None, existing_url=None, fetch_list=retrieve_feed_list,
+           importer=import_feed):
+    key = key if key is not None else os.getenv("AWIN_DATAFEED_KEY", "")
+    existing_url = existing_url if existing_url is not None else os.getenv("AWIN_FEED_URL", "")
+    if not key:
+        return {"status": "AWIN_EXTRA_FEEDS_KEY_MISSING", "attempted": 0, "succeeded": 0}
+    try:
+        feeds = select_ch_feeds(fetch_list(key), existing_url)
+    except Exception as exc:
+        return {"status": "AWIN_FEED_LIST_UNAVAILABLE", "error_type": type(exc).__name__,
+                "attempted": 0, "succeeded": 0}
+    passed = 0
+    failures = {}
+    for url in feeds:
+        try:
+            importer(url, append=True)
+            passed += 1
+        except Exception as exc:
+            code = type(exc).__name__
+            failures[code] = failures.get(code, 0) + 1
+    return {"status": "AWIN_EXTRA_CH_FEEDS_CHECKED", "attempted": len(feeds),
+            "succeeded": passed, "failures": failures}
+
+
+if __name__ == "__main__":
+    import json
+    print(json.dumps(enrich(), sort_keys=True))

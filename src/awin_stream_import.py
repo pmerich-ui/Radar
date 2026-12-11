@@ -7,7 +7,7 @@ from urllib.request import build_opener, Request
 from urllib.error import HTTPError, URLError
 from .awin_promotions import NoRedirect
 
-def run(url):
+def run(url, *, append=False):
     p = urlsplit(url.strip())
     if p.scheme != "https" or p.hostname not in {"productdata.awin.com","productdata.awin1.com"} or p.username or p.password or p.port not in (None,443):
         raise ValueError("UNSUPPORTED_FEED_URL")
@@ -30,9 +30,24 @@ def run(url):
                 if not {"currency","search_price","aw_product_id"}.issubset(reader.fieldnames or []):
                     raise ValueError("INVALID_FEED_SCHEMA")
                 count = scanned = 0
+                header = [*(f for f in reader.fieldnames if f != "feed_retrieved_at"), "feed_retrieved_at"]
+                seen = set()
+                # Awin feeds share the same standard schema. Keep the existing
+                # verified candidate pool; do not overwrite it with each feed.
+                if append and target.exists():
+                    with target.open(encoding="utf-8", newline="") as existing_stream:
+                        old_reader = csv.DictReader(existing_stream)
+                        if old_reader.fieldnames != header:
+                            raise ValueError("AWIN_FEED_MERGE_SCHEMA_MISMATCH")
+                        seen = {(r.get("merchant_id", "") + ":" + r.get("aw_product_id", ""))
+                                for r in old_reader if r.get("merchant_id") and r.get("aw_product_id")}
                 with target.with_suffix(".tmp").open("w",encoding="utf-8",newline="") as out:
-                    writer = csv.DictWriter(out,fieldnames=[*(f for f in reader.fieldnames if f != "feed_retrieved_at"), "feed_retrieved_at"])
+                    writer = csv.DictWriter(out,fieldnames=header)
                     writer.writeheader()
+                    if append and target.exists():
+                        with target.open(encoding="utf-8", newline="") as old_stream:
+                            for old in csv.DictReader(old_stream):
+                                writer.writerow(old)
                     for row in reader:
                         scanned += 1
                         if scanned > 3000000: raise ValueError("ROW_LIMIT")
@@ -41,12 +56,18 @@ def run(url):
                             price = Decimal(row.get("search_price",""))
                             if not price.is_finite() or price <= 0: continue
                         except (InvalidOperation,TypeError): continue
+                        key = row.get("merchant_id", "") + ":" + row.get("aw_product_id", "")
+                        if append and key in seen:
+                            continue
+                        if append and key != ":":
+                            seen.add(key)
                         row["feed_retrieved_at"] = datetime.now(timezone.utc).isoformat()
                         writer.writerow(row)
                         count += 1
                 target.with_suffix(".tmp").replace(target)
                 print("AWIN_FEED_ROWS_SCANNED="+str(scanned))
                 print("AWIN_FEED_CHF_PRICE_ROWS="+str(count))
+                print("AWIN_FEED_APPEND_MODE="+str(append))
                 return
         except (OSError, HTTPError, URLError) as exc:
             print("AWIN_FEED_ATTEMPT_FAILED:"+str(attempt)+":"+type(exc).__name__+(":"+str(exc.code) if hasattr(exc,"code") else ""))

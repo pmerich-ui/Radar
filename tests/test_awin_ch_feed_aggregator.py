@@ -1,0 +1,77 @@
+"""Joined Swiss Awin feeds must preserve candidates, bound calls, and hide secrets."""
+import csv
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from src.awin_ch_feed_aggregator import select_ch_feeds, authorized_feed_url, enrich
+from src.awin_stream_import import run
+
+
+def feed_info(url, **other):
+    return {"URL": url, "Membership Status": "active", "Primary Region": "CH",
+            "Datafeed Format": "Awin", "Last Imported": "2026-12-11", **other}
+
+
+class SwissFeedTest(unittest.TestCase):
+    def test_feedlist_swiss_only_and_allowlisted_host(self):
+        rows = [
+            feed_info("https://productdata.awin.com/a.csv", **{"Last Imported": "2026-12-11"}),
+            feed_info("https://productdata.awin.com/b.csv", **{"Last Imported": "2026-12-10"}),
+            feed_info("https://productdata.awin.com/c.csv", **{"Last Imported": "2026-12-09"}),
+            feed_info("https://evil.example/creds.csv"),
+            feed_info("https://productdata.awin.com/de.csv", **{"Primary Region": "DE"}),
+        ]
+        chosen = select_ch_feeds(rows, "https://productdata.awin.com/a.csv")
+        self.assertEqual(chosen, ["https://productdata.awin.com/b.csv",
+                                  "https://productdata.awin.com/c.csv"])
+        self.assertFalse(authorized_feed_url("https://productdata.awin.com@evil.example/"))
+        self.assertFalse(authorized_feed_url("http://productdata.awin.com/feed.csv"))
+
+    def test_enrichment_is_bounded_and_fail_closed(self):
+        rows = [feed_info("https://productdata.awin.com/" + str(i) + ".csv")
+                for i in range(12)]
+        seen = []
+        def importer(url, *, append=False):
+            self.assertTrue(append)
+            seen.append(url)
+        state = enrich(key="fixture", existing_url="", fetch_list=lambda key: rows,
+                       importer=importer)
+        self.assertEqual(state["attempted"], 2)
+        self.assertEqual(state["succeeded"], 2)
+        self.assertEqual(len(seen), 2)
+
+    def test_import_append_retains_first_feed_without_double_count(self):
+        # Feed importer is run with two separately encoded source bodies.
+        import io
+        from urllib.request import Request
+        a = ("merchant_id,aw_product_id,currency,search_price,in_stock,"
+             "merchant_deep_link,aw_deep_link,product_name,merchant_name,merchant_image_url\n"
+             "42,1,CHF,15.00,true,https://shop.example/a,https://www.awin1.com/pclick.php,First,Shop,\n"
+             "42,2,EUR,20.00,true,https://shop.example/b,https://www.awin1.com/pclick.php,No,Shop,\n")
+        b = ("merchant_id,aw_product_id,currency,search_price,in_stock,"
+             "merchant_deep_link,aw_deep_link,product_name,merchant_name,merchant_image_url\n"
+             "42,1,CHF,15.00,true,https://shop.example/a,https://www.awin1.com/pclick.php,First,Shop,\n"
+             "43,3,CHF,29.00,true,https://shop.example/c,https://www.awin1.com/pclick.php,Second,Shop,\n")
+        class Response:
+            def __init__(self, data):
+                self.data = data.encode()
+                self.buf = io.BytesIO(self.data)
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, n=-1): return self.buf.read(n)
+        class Opener:
+            def open(self, req, timeout):
+                return Response(a if "first.csv" in req.full_url else b)
+        with tempfile.TemporaryDirectory() as temp, patch.dict("os.environ", {"RUNNER_TEMP": temp}), \
+             patch("src.awin_stream_import.build_opener", return_value=Opener()):
+            run("https://productdata.awin.com/first.csv")
+            run("https://productdata.awin.com/second.csv", append=True)
+            with (Path(temp)/"awin-products.csv").open(newline="") as source:
+                rows = list(csv.DictReader(source))
+            self.assertEqual([(x["merchant_id"], x["aw_product_id"]) for x in rows],
+                             [("42", "1"), ("43", "3")])
+
+
+if __name__ == "__main__":
+    unittest.main()
