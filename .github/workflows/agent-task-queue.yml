@@ -9,6 +9,7 @@ on:
       - 'src/merchant_evidence_builder.py'
       - 'src/verified_product_media.py'
       - 'src/media_handoff.py'
+      - 'src/buffer_worker.py'
       - 'src/awin_priority.py'
       - 'src/awin_sales_ledger.py'
       - 'src/publication_verifier.py'
@@ -317,4 +318,11 @@ jobs:
         continue-on-error: true
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
-        run: python -m src.publication_verifier media-worktree
+        run: |
+          # Keep within Buffer's no-additional-cost API allowance.
+          # Preserve full read-only verification at the daily UTC checkpoint.
+          if [ "$(date -u +%H)" = "09" ]; then
+            python -m src.publication_verifier media-worktree
+          else
+            echo BUFFER_PUBLIC_AUDIT_DEFERRED_DAILY
+          fi

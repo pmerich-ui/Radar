@@ -9,6 +9,7 @@ from datetime import datetime, timezone, timedelta
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -17,6 +18,38 @@ from .buffer_delivery import deliver
 
 TARGET = "dy3ko4nveu0o"
 KNOWN_COOLDOWN_UNTIL = datetime(2026, 12, 10, 14, 30, tzinfo=timezone.utc)
+
+# Conservative zero-additional-cost and anti-spam guard. Publication remains
+# subject to stricter TikTok or Buffer provider limits and cooldown responses.
+MAX_CLAIMS_ROLLING_24H = 5
+
+
+def active_claims(root, now=None):
+    """Read a persistent rolling 24h budget; invalid state blocks publishing."""
+    now = now or datetime.now(timezone.utc)
+    path = Path(root) / "state/buffer-publication-budget.json"
+    if not path.exists():
+        return []
+    if not path.is_file() or path.stat().st_size > 100000:
+        raise ValueError("INVALID_PUBLICATION_BUDGET")
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(doc, dict) or doc.get("version") != 1 or not isinstance(doc.get("claims"), list):
+        raise ValueError("INVALID_PUBLICATION_BUDGET")
+    valid, seen = [], set()
+    for entry in doc["claims"]:
+        if not isinstance(entry, dict) or not isinstance(entry.get("sha256"), str) or not re.fullmatch(r"[a-f0-9]{64}", entry["sha256"]):
+            raise ValueError("INVALID_PUBLICATION_CLAIM")
+        timestamp = datetime.fromisoformat(str(entry.get("at", "")).replace("Z", "+00:00"))
+        if timestamp.tzinfo is None or timestamp > now + timedelta(minutes=1):
+            raise ValueError("INVALID_PUBLICATION_CLAIM_TIME")
+        if now - timestamp < timedelta(hours=24):
+            if entry["sha256"] in seen:
+                raise ValueError("DUPLICATE_PUBLICATION_CLAIM")
+            seen.add(entry["sha256"])
+            valid.append({"sha256": entry["sha256"], "at": timestamp.isoformat()})
+    if len(valid) > MAX_CLAIMS_ROLLING_24H:
+        raise ValueError("PUBLICATION_BUDGET_EXCEEDED")
+    return valid
 
 
 def reconcile_cooldown(root):
@@ -69,13 +102,28 @@ def git(root, *args):
 
 def persist(root, marker, status, digest, delivery=None):
     marker.parent.mkdir(parents=True, exist_ok=True)
+    budget_path = root / "state/buffer-publication-budget.json"
+    if status == "CLAIMED":
+        active = active_claims(root)
+        if len(active) >= MAX_CLAIMS_ROLLING_24H:
+            raise ValueError("PUBLICATION_BUDGET_EXCEEDED")
+        if not re.fullmatch(r"[a-f0-9]{64}", digest):
+            raise ValueError("INVALID_PUBLICATION_HASH")
+        active.append({"sha256": digest, "at": datetime.now(timezone.utc).isoformat()})
+        budget_path.parent.mkdir(parents=True, exist_ok=True)
+        if not budget_path.resolve().is_relative_to(root):
+            raise ValueError("INVALID_BUDGET_PATH")
+        budget_path.write_text(json.dumps({"version": 1, "claims": active})+"\n", encoding="utf-8")
     record = {"sha256":digest,"status":status}
     if delivery and status == "SCHEDULED":
         for key in ("post_id", "asset_id", "due_at"):
             if isinstance(delivery.get(key), str):
                 record[key] = delivery[key]
     marker.write_text(json.dumps(record,indent=2)+"\n",encoding="utf-8")
-    git(root,"add","--",str(marker.relative_to(root)))
+    if status == "CLAIMED":
+        git(root,"add","--",str(marker.relative_to(root)),str(budget_path.relative_to(root)))
+    else:
+        git(root,"add","--",str(marker.relative_to(root)))
     git(root,"-c","user.name=DealRadar delivery","-c","user.email=41898282+github-actions[bot]@users.noreply.github.com",
         "commit","-m",f"Delivery {status}: {digest[:12]}")
     git(root,"push","origin","HEAD:refs/heads/dealradar-media")
@@ -119,6 +167,11 @@ def run(root):
             return "COOLDOWN_STATE_INVALID"
     if datetime.now(timezone.utc) < KNOWN_COOLDOWN_UNTIL:
         return "TIKTOK_PROVIDER_COOLDOWN"
+    try:
+        if len(active_claims(root)) >= MAX_CLAIMS_ROLLING_24H:
+            return "PUBLICATION_ROLLING_LIMIT"
+    except (ValueError, TypeError, OSError):
+        return "BUDGET_STATE_UNVERIFIED"
     configure_destination()
     try:
         if reconcile_cooldown(root):
