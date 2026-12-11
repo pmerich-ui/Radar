@@ -5,6 +5,8 @@ on:
       - 'src/revenue_quality.py'
       - 'tests/test_revenue_quality.py'
       - 'src/buffer_worker.py'
+      - 'src/buffer_second_channel.py'
+      - 'tests/test_buffer_second_channel.py'
       - 'tests/test_buffer_worker.py'
       - 'tests/test_publication_budget.py'
       - 'src/buffer_delivery.py'
@@ -99,7 +101,9 @@ jobs:
       - name: Test verified media handoff
         run: python -m unittest discover -s tests -p 'test_media_handoff.py' -v
       - name: Test durable hourly delivery locks
-        run: python -m unittest discover -s tests -p 'test_buffer_worker.py' -v
+        run: |
+          python -m unittest discover -s tests -p 'test_buffer_worker.py' -v
+          python -m unittest discover -s tests -p 'test_buffer_second_channel.py' -v
       - name: Test persistent publication budget fail-closed behaviour
         run: python -m unittest discover -s tests -p 'test_publication_budget.py' -v
       - name: Check direct Buffer credential presence (no secret output)
