@@ -45,8 +45,8 @@ class SwissFeedTest(unittest.TestCase):
                 if "ui.awin.com" in req.full_url:
                     raise HTTPError(req.full_url, 403, "forbidden", None, None)
                 return Response(
-                    b"URL,Primary Region,Membership Status,Datafeed Format,Last Imported\\n"
-                    b"https://productdata.awin.com/feed.csv,CH,active,Awin,2026-12-11\\n")
+                    b"URL,Primary Region,Membership Status,Datafeed Format,Last Imported\n"
+                    b"https://productdata.awin.com/feed.csv,CH,active,Awin,2026-12-11\n")
         opener = Opener()
         rows = retrieve_feed_list("fixture-key", opener=opener)
         self.assertEqual(len(rows), 1)
