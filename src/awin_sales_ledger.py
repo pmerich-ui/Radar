@@ -230,7 +230,7 @@ def main() -> int:
         if args.summary_out:
             destination = Path(args.summary_out)
             destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_text(json.dumps(public_aggregate) + "\\n", encoding="utf-8")
+            destination.write_text(json.dumps(public_aggregate) + "\n", encoding="utf-8")
         print(json.dumps({"status": "AWIN_LEDGER_ENCRYPTED_SAVED", **result}))
         return 0
     except Exception as exc:
