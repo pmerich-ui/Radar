@@ -20,6 +20,9 @@ on:
       - 'src/product_campaign.py'
       - 'src/verified_offer_catalog.py'
       - 'src/merchant_evidence_builder.py'
+      - 'src/firecrawl_merchant.py'
+      - 'src/awin_stream_import.py'
+      - 'tests/test_firecrawl_merchant.py'
       - 'src/verified_product_media.py'
       - 'src/media_handoff.py'
       - 'tests/test_media_image_handoff.py'
@@ -66,6 +69,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_product_campaign.py' -v
           python -m unittest discover -s tests -p 'test_merchant_redirects.py' -v
           python -m unittest discover -s tests -p 'test_merchant_evidence_builder.py' -v
+          python -m unittest discover -s tests -p 'test_firecrawl_merchant.py' -v
           python -m unittest discover -s tests -p 'test_verified_offer_catalog.py' -v
           python -m unittest discover -s tests -p 'test_media_image_handoff.py' -v
           python -m unittest discover -s tests -p 'test_verified_product_media.py' -v
