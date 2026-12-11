@@ -1,7 +1,15 @@
-name: Awin transaction verification
+name: Awin transaction verification and encrypted ledger
 on:
   push:
-    branches: [dealradar-awin-transaction-report]
+    branches: [main, dealradar-awin-ledger-optimization]
+    paths:
+      - '.github/workflows/awin-transaction-check.yml'
+      - 'src/awin_transaction_report.py'
+      - 'src/awin_sales_ledger.py'
+      - 'src/awin_priority.py'
+      - 'tests/test_awin_transaction_report.py'
+      - 'tests/test_awin_sales_ledger.py'
+      - 'src/merchant_campaign_runner.py'
   schedule:
     - cron: '10 17 * * *'
   workflow_dispatch:
@@ -9,15 +17,61 @@ permissions:
   contents: read
 jobs:
   verify:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - run: python -m unittest discover -s tests -p test_awin_transaction_report.py -v
-      - run: python -m src.awin_transaction_report
+      - name: Install encryption dependency
+        run: pip install 'cryptography>=44,<48'
+      - name: Test transaction aggregation
+        run: python -m unittest discover -s tests -p test_awin_transaction_report.py -v
+      - name: Test encrypted ledger, replay and ranking
+        run: python -m unittest discover -s tests -p test_awin_sales_ledger.py -v
+      - name: Check live read-only Awin API connection
+        run: python -m src.awin_transaction_report
         env:
           AWIN_API_TOKEN: ${{ secrets.AWIN_API_TOKEN }}
           AWIN_PUBLISHER_ID: '3142204'
+  ledger:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    concurrency:
+      group: dealradar-buffer-delivery
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: dealradar-media
+          path: media-worktree
+          persist-credentials: true
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install encryption dependency
+        run: pip install 'cryptography>=44,<48'
+      - name: Read Awin and persist encrypted transaction history
+        env:
+          AWIN_API_TOKEN: ${{ secrets.AWIN_API_TOKEN }}
+          AWIN_PUBLISHER_ID: '3142204'
+          AWIN_LEDGER_KEY: ${{ secrets.AWIN_LEDGER_KEY }}
+        run: python -m src.awin_sales_ledger --state media-worktree/state/awin-ledger.enc
+      - name: Persist only encrypted ledger on media branch
+        run: |
+          cd media-worktree
+          git config user.name 'dealradar-agent-bot'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- state/awin-ledger.enc
+          if ! git diff --cached --quiet; then
+            git commit -m 'Persist encrypted Awin commission history'
+            git push origin HEAD:dealradar-media
+          fi
