@@ -20,6 +20,7 @@ from urllib.robotparser import RobotFileParser
 from .awin_promotions import valid_url
 from .merchant_campaign_runner import read
 from .merchant_product_data import extract, diagnose
+from .merchant_firstparty_ai_eyewear import extract_firstparty, PURCHASE_PAGE
 from .firecrawl_merchant import FirecrawlFallback
 
 PUBLISHER = "3142204"
@@ -109,6 +110,17 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
                     diagnostics["pages_with_supported_html_microdata"] += 1
                 if products:
                     diagnostics["pages_with_exact_chf_instock_structured_offer"] += 1
+                if not products and host == "ai-eyewear.ch" and str(row.get("merchant_id")) == "132251":
+                    # The joined advertiser's official product checkout is
+                    # first-party, independently fetched, and robots-checked.
+                    if allowed(PURCHASE_PAGE):
+                        diagnostics["retailer_firstparty_checks"] += 1
+                        checkout = reader(PURCHASE_PAGE, {host}, allowed)
+                        products = extract_firstparty(
+                            checkout, merchant_id=row["merchant_id"],
+                            title=row.get("product_name", ""), target_url=url)
+                        if products:
+                            diagnostics["retailer_firstparty_proofs"] += 1
                 elif "application/ld+json" in html.lower():
                     diagnostics["jsonld_present_but_no_exact_chf_instock_product"] += 1
                     diagnostics["schema_stage_" + diagnose(html, url)] += 1
@@ -147,8 +159,8 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
                     "merchant_id": row["merchant_id"], "aw_product_id": row["aw_product_id"],
                     "price": str(feed_price), "product_url": url,
                     "affiliate_url": row["aw_deep_link"], "image_url": row.get("merchant_image_url", ""),
-                    "checked_at": checked, "price_evidence": "live_merchant_structured_product_exact_price",
-                    "delivery_evidence": "live_merchant_structured_shipping_to_CH",
+                    "checked_at": checked, "price_evidence": ("live_firstparty_ch_retailer_checkout_exact_price" if exact[0].get("merchant_proof_source") else "live_merchant_structured_product_exact_price"),
+                    "delivery_evidence": ("live_firstparty_ch_retailer_shipping_policy" if exact[0].get("merchant_proof_source") else "live_merchant_structured_shipping_to_CH"),
                     "affiliate_evidence": "official_awin_feed_publisher_and_merchant_match",
                     "rights_evidence": "original_typography_no_third_party_assets",
                     "visual_mode": "original_typography", "swiss_delivery": True
