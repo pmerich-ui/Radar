@@ -247,7 +247,9 @@ jobs:
         continue-on-error: true
         env:
           FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
-          FIRECRAWL_DAILY_MAX: ${{ vars.FIRECRAWL_DAILY_MAX }}
+          # The GitHub variable was misconfigured with a credential-like value.
+          # Explicitly disable metered requests; live direct merchant checks still run.
+          FIRECRAWL_DAILY_MAX: '0'
           FIRECRAWL_MEDIA_CHECKOUT: media-worktree
         run: |
           # No extra Firecrawl spend unless an explicit daily quota is set.
@@ -314,9 +316,11 @@ jobs:
           else
             echo VERIFIED_AFFILIATE_MEDIA_REQUIRES_PUBLIC_CATALOG
           fi
-      - name: Produce and stage original shopping guide pilot
-        continue-on-error: true
-        run: python -m src.growth_handoff media-worktree
+      - name: Reserve publication slots for independently verified affiliate offers
+        run: |
+          # Product-first mode: do not stage generic guide videos as a fallback.
+          # Source renderer remains available; no existing queued post is modified.
+          echo AFFILIATE_PRODUCT_FIRST_MODE
       - name: Deliver approved media once
         if: ${{ !cancelled() && success() }}
         env:
@@ -329,9 +333,12 @@ jobs:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
         run: |
           # Keep within Buffer's no-additional-cost API allowance.
-          # Preserve full read-only verification at the daily UTC checkpoint.
-          if [ "$(date -u +%H)" = "09" ]; then
-            python -m src.publication_verifier media-worktree
-          else
-            echo BUFFER_PUBLIC_AUDIT_DEFERRED_DAILY
-          fi
+          # Four bounded, read-only checks daily. No competing publisher.
+          case "$(date -u +%H)" in
+            03|09|15|21)
+              python -m src.publication_verifier media-worktree
+              ;;
+            *)
+              echo BUFFER_PUBLIC_AUDIT_DEFERRED_TO_SIX_HOURLY
+              ;;
+          esac

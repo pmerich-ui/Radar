@@ -94,6 +94,40 @@ def _shipping_to_ch(offer):
     return False
 
 
+def _product_url(product):
+    """Use an explicit product identifier; never infer from unrelated page cards."""
+    if "url" in product:
+        return product["url"]
+    page = product.get("mainEntityOfPage")
+    if isinstance(page, str):
+        return page
+    if isinstance(page, dict):
+        return page.get("@id") or page.get("url")
+    return product.get("@id")
+
+
+def _price_evidence(offer):
+    """A live offer may put the CHF price in UnitPriceSpecification."""
+    if "price" in offer:
+        if offer.get("priceCurrency") != "CHF":
+            return None
+        return offer["price"]
+    spec = offer.get("priceSpecification", [])
+    specs = spec if isinstance(spec, list) else [spec]
+    values = []
+    for item in specs:
+        if not isinstance(item, dict) or item.get("priceCurrency") != "CHF":
+            continue
+        if not ({"PriceSpecification", "UnitPriceSpecification"} & types(item.get("@type", []))):
+            continue
+        if "price" in item:
+            values.append(item["price"])
+    # Ambiguous price specifications must not select a possibly stale rate.
+    if len(values) != 1:
+        return None
+    return values[0]
+
+
 def extract(html, product_url):
     parser = StructuredData()
     parser.feed(html)
@@ -102,15 +136,15 @@ def extract(html, product_url):
         for product in nodes(document):
             if "Product" not in types(product.get("@type", [])):
                 continue
-            if not same_product(product.get("url"), product_url):
+            if not same_product(_product_url(product), product_url):
                 continue
             for offer in _offers(product.get("offers", [])):
-                if offer.get("priceCurrency") != "CHF" or "Offer" not in types(offer.get("@type")):
+                if "Offer" not in types(offer.get("@type")):
                     continue
                 if not _in_stock(offer.get("availability")):
                     continue
                 try:
-                    price = Decimal(str(offer.get("price")))
+                    price = Decimal(str(_price_evidence(offer)))
                     if not price.is_finite() or price <= 0:
                         continue
                 except (InvalidOperation, ValueError, TypeError):

@@ -22,6 +22,8 @@ on:
       - 'src/merchant_evidence_builder.py'
       - 'src/merchant_product_data.py'
       - 'tests/test_merchant_product_strict.py'
+      - 'tests/test_merchant_schema_variants.py'
+      - 'tests/test_affiliate_worker_configuration.py'
       - 'src/firecrawl_merchant.py'
       - 'src/awin_stream_import.py'
       - 'tests/test_firecrawl_merchant.py'
@@ -74,6 +76,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_merchant_redirects.py' -v
           python -m unittest discover -s tests -p 'test_merchant_evidence_builder.py' -v
           python -m unittest discover -s tests -p 'test_merchant_product_strict.py' -v
+          python -m unittest discover -s tests -p 'test_merchant_schema_variants.py' -v
+          python -m unittest discover -s tests -p 'test_affiliate_worker_configuration.py' -v
           python -m unittest discover -s tests -p 'test_firecrawl_merchant.py' -v
           python -m unittest discover -s tests -p 'test_verified_offer_catalog.py' -v
           python -m unittest discover -s tests -p 'test_media_image_handoff.py' -v
