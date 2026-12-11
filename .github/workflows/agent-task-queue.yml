@@ -8,6 +8,8 @@ on:
       - 'src/verified_offer_catalog.py'
       - 'src/merchant_evidence_builder.py'
       - 'src/merchant_firstparty_ai_eyewear.py'
+      - 'src/awin_curated_firstparty.py'
+      - 'tests/test_awin_curated_firstparty.py'
       - 'tests/test_merchant_firstparty_ai_eyewear.py'
       - 'src/merchant_product_data.py'
       - 'src/merchant_microdata.py'
@@ -228,6 +230,18 @@ jobs:
           AWIN_PUBLISHER_ID: '3142204'
         run: |
           python -m src.awin_api_fallback --out "$RUNNER_TEMP/awin-merchants.json" || echo AWIN_MERCHANT_DISCOVERY_BLOCKED
+      - name: Source independently verified Swiss retailer offers through Awin Link Builder
+        continue-on-error: true
+        env:
+          AWIN_API_TOKEN: ${{ secrets.AWIN_API_TOKEN }}
+        run: |
+          if [ -s "$RUNNER_TEMP/awin-merchants.json" ] && [ -s "$RUNNER_TEMP/awin-products.csv" ]; then
+            python -m src.awin_curated_firstparty \
+              --merchants "$RUNNER_TEMP/awin-merchants.json" \
+              --feed "$RUNNER_TEMP/awin-products.csv"
+          else
+            echo CURATED_RETAILER_INPUT_UNAVAILABLE
+          fi
       - name: Query official Awin enhanced publisher product candidates
         continue-on-error: true
         env:
