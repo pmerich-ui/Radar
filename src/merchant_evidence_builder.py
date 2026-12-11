@@ -48,7 +48,13 @@ def _affiliate_from_feed(row):
     if p.hostname not in {"www.awin1.com", "awin1.com"}:
         return False
     params = parse_qs(p.query)
-    return params.get("a") == [PUBLISHER] and params.get("m") == [str(row.get("merchant_id"))]
+    if p.path == "/pclick.php":
+        return params.get("a") == [PUBLISHER] and params.get("m") == [str(row.get("merchant_id"))]
+    if p.path == "/cread.php":
+        return (params.get("awinaffid") == [PUBLISHER]
+                and params.get("awinmid") == [str(row.get("merchant_id"))]
+                and params.get("ued") == [row.get("merchant_deep_link", "")])
+    return False
 
 
 def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
