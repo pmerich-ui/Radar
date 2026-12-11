@@ -9,6 +9,7 @@ on:
       - 'src/merchant_evidence_builder.py'
       - 'src/firecrawl_merchant.py'
       - 'src/awin_stream_import.py'
+      - 'src/awin_enhanced_feed.py'
       - 'src/verified_product_media.py'
       - 'src/media_handoff.py'
       - 'src/buffer_worker.py'
@@ -205,6 +206,18 @@ jobs:
           AWIN_PUBLISHER_ID: '3142204'
         run: |
           python -m src.awin_api_fallback --out "$RUNNER_TEMP/awin-merchants.json" || echo AWIN_MERCHANT_DISCOVERY_BLOCKED
+      - name: Query official Awin enhanced publisher product candidates
+        continue-on-error: true
+        env:
+          AWIN_API_TOKEN: ${{ secrets.AWIN_API_TOKEN }}
+        run: |
+          if [ -s "$RUNNER_TEMP/awin-merchants.json" ] && [ -s "$RUNNER_TEMP/awin-products.csv" ]; then
+            python -m src.awin_enhanced_feed \
+              --merchants "$RUNNER_TEMP/awin-merchants.json" \
+              --feed "$RUNNER_TEMP/awin-products.csv"
+          else
+            echo AWIN_ENHANCED_CANDIDATE_INPUT_UNAVAILABLE
+          fi
       - name: Restore durable merchant progress from media branch
         continue-on-error: true
         run: |

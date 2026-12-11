@@ -26,6 +26,8 @@ on:
       - 'tests/test_affiliate_worker_configuration.py'
       - 'src/firecrawl_merchant.py'
       - 'src/awin_stream_import.py'
+      - 'src/awin_enhanced_feed.py'
+      - 'tests/test_awin_enhanced_feed.py'
       - 'tests/test_firecrawl_merchant.py'
       - 'src/verified_product_media.py'
       - 'src/media_handoff.py'
@@ -87,7 +89,9 @@ jobs:
       - name: Test persistent queue claims, leases and restore
         run: python -m unittest discover -s tests -p 'test_v10_queue.py' -v
       - name: Test Swiss promotion fallback without external calls
-        run: python -m unittest discover -s tests -p 'test_awin_promotions.py' -v
+        run: |
+          python -m unittest discover -s tests -p 'test_awin_promotions.py' -v
+          python -m unittest discover -s tests -p 'test_awin_enhanced_feed.py' -v
       - name: Test Awin queue integration
         run: python -m unittest discover -s tests -p 'test_awin_queue_integration.py' -v
       - name: Test Buffer delivery and ambiguous-publish protection
