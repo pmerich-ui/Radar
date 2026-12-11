@@ -7,7 +7,7 @@ and a reported historical Awin transaction never establishes ad attribution.
 from datetime import datetime, timezone
 import json
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
 import re
 
 CHANNELS = {"dy3ko4nveu0o", "erco227"}
@@ -41,8 +41,12 @@ def assess(release, catalog, awin, *, now=None):
         if float(offer["price"]) <= 0:
             return output
         link = urlsplit(offer["affiliate_url"])
+        query = parse_qs(link.query)
         if (link.scheme != "https" or link.hostname not in {"www.awin1.com", "awin1.com"}
-                or "3142204" not in link.query or "132251" not in link.query):
+                or link.username or link.password or link.port not in (None, 443)
+                or query.get("awinmid") != ["132251"]
+                or query.get("awinaffid") != ["3142204"]
+                or query.get("ued") != ["https://ai-eyewear.ch/even-g2-kaufen/"]):
             return output
         posts = release["posts"]
         if not isinstance(posts, list) or len(posts) != 2:
