@@ -3,6 +3,7 @@ import argparse
 from datetime import datetime, timezone, timedelta
 import hashlib
 import json
+import re
 from pathlib import Path
 import subprocess
 from .video_qa_agent import inspect
@@ -47,6 +48,16 @@ def stage(video, receipt, checkout, qa=inspect, git_call=git):
         raise ValueError("INVALID_ASSET_PATH")
     if (root/"delivery-locks"/(digest+".json")).exists():
         return "DUPLICATE_PREVENTED"
+    content_key = evidence.get("content_key")
+    if content_key is not None and (not isinstance(content_key, str) or
+                                    re.fullmatch(r"[a-f0-9]{64}", content_key) is None):
+        raise ValueError("INVALID_CONTENT_KEY")
+    content_marker = root / "content-locks" / (content_key + ".json") if content_key else None
+    if content_marker is not None:
+        if not content_marker.resolve().is_relative_to(root):
+            raise ValueError("INVALID_CONTENT_LOCK_PATH")
+        if content_marker.exists():
+            return "DUPLICATE_PREVENTED"
     slot_names = ("video.mp4", "image.png", "image.jpg", "image.jpeg")
     current_assets = [ready / name for name in slot_names if (ready / name).exists()]
     old_asset = None
@@ -65,7 +76,7 @@ def stage(video, receipt, checkout, qa=inspect, git_call=git):
         marker = root / "delivery-locks" / (old + ".json")
         if not marker.is_file() or json.loads(marker.read_text()).get("status") != "SCHEDULED":
             raise ValueError("READY_SLOT_OCCUPIED")
-    public = {k:evidence[k] for k in ("sha256","channel_handle","approved_at","caption","affiliate_ad",*FLAGS,*AFFILIATE_FLAGS) if k in evidence}
+    public = {k:evidence[k] for k in ("sha256","channel_handle","approved_at","caption","affiliate_ad",*FLAGS,*AFFILIATE_FLAGS,"content_key") if k in evidence}
     ready.mkdir(exist_ok=True)
     for name in (*slot_names, "receipt.json"):
         if (ready / name).is_symlink():
@@ -74,7 +85,12 @@ def stage(video, receipt, checkout, qa=inspect, git_call=git):
         old_asset.unlink()
     (ready / ready_name).write_bytes(data)
     (ready / "receipt.json").write_text(json.dumps(public,ensure_ascii=False)+"\n",encoding="utf-8")
-    git_call(root,"add","-A","--","ready")
+    if content_marker is not None:
+        content_marker.parent.mkdir(parents=True, exist_ok=True)
+        content_marker.write_text(json.dumps({"sha256": digest, "content_key": content_key})+"\\n", encoding="utf-8")
+        git_call(root,"add","-A","--","ready",str(content_marker.relative_to(root)))
+    else:
+        git_call(root,"add","-A","--","ready")
     git_call(root,"-c","user.name=DealRadar production","-c","user.email=41898282+github-actions[bot]@users.noreply.github.com","commit","-m","Stage verified media "+digest[:12])
     git_call(root,"push","origin","HEAD:refs/heads/dealradar-media")
     return "STAGED"
