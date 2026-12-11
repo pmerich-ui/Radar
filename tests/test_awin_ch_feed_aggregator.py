@@ -104,6 +104,35 @@ class SwissFeedTest(unittest.TestCase):
         self.assertEqual(state["succeeded"], 2)
         self.assertEqual(len(seen), 2)
 
+    def test_import_append_projects_extra_optional_columns_to_existing_schema(self):
+        import io
+        class Response:
+            def __init__(self, value):
+                self.source = io.BytesIO(value.encode())
+            def __enter__(self): return self
+            def __exit__(self, *unused): return False
+            def read(self, n=-1): return self.source.read(n)
+        standard = ("merchant_id,aw_product_id,currency,search_price,in_stock,"
+                    "merchant_deep_link,aw_deep_link,product_name,merchant_name,merchant_image_url\n"
+                    "42,1,CHF,15.00,true,https://shop.example/1,https://awin1.com/pclick.php,First,Shop,\n")
+        variant = ("merchant_id,aw_product_id,currency,search_price,in_stock,"
+                   "merchant_deep_link,aw_deep_link,product_name,extra_attribute\n"
+                   "43,2,CHF,25.00,true,https://shop.example/2,https://awin1.com/pclick.php,Second,ignored\n")
+        class Opener:
+            def open(self, request, timeout):
+                return Response(variant if "extra.csv" in request.full_url else standard)
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(
+                "os.environ", {"RUNNER_TEMP": temporary}), patch(
+                "src.awin_stream_import.build_opener", return_value=Opener()):
+            run("https://productdata.awin.com/first.csv")
+            run("https://productdata.awin.com/extra.csv", append=True)
+            with (Path(temporary) / "awin-products.csv").open(newline="") as fd:
+                data = list(csv.DictReader(fd))
+            self.assertEqual(len(data), 2)
+            self.assertEqual(data[1]["merchant_id"], "43")
+            self.assertEqual(data[1]["merchant_name"], "")
+            self.assertEqual(data[1]["product_name"], "Second")
+
     def test_import_append_retains_first_feed_without_double_count(self):
         # Feed importer is run with two separately encoded source bodies.
         import io
