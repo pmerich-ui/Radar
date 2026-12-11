@@ -7,6 +7,8 @@ on:
       - 'src/merchant_campaign_runner.py'
       - 'src/verified_offer_catalog.py'
       - 'src/merchant_evidence_builder.py'
+      - 'src/verified_product_media.py'
+      - 'src/media_handoff.py'
       - 'src/awin_priority.py'
       - 'src/awin_sales_ledger.py'
       - 'src/publication_verifier.py'
@@ -264,6 +266,7 @@ jobs:
                 git commit -m 'Refresh independently verified CHF affiliate offers'
                 git push origin HEAD:refs/heads/main
               fi
+              touch "$RUNNER_TEMP/catalog-synced.flag"
             fi
           else
             echo VERIFIED_CATALOG_NO_PRIVATE_EVIDENCE
@@ -288,6 +291,18 @@ jobs:
           if ! git diff --cached --quiet; then
             git commit -m 'Persist hashed merchant processing state'
             git push origin HEAD:dealradar-media
+          fi
+      - name: Generate verified affiliate images and hand off one to the sole Buffer publisher
+        continue-on-error: true
+        run: |
+          if [ -f "$RUNNER_TEMP/catalog-synced.flag" ]; then
+            python -m src.verified_product_media \
+              --feed "$RUNNER_TEMP/awin-products.csv" \
+              --evidence "$RUNNER_TEMP/verified-product-evidence.json" \
+              --out "$RUNNER_TEMP/verified-campaigns" \
+              --media-checkout media-worktree
+          else
+            echo VERIFIED_AFFILIATE_MEDIA_REQUIRES_PUBLIC_CATALOG
           fi
       - name: Produce and stage original shopping guide pilot
         continue-on-error: true
