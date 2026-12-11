@@ -49,6 +49,14 @@ class AwinClickrefTests(unittest.TestCase):
         self.assertEqual(result["offer_attributed_chf_transactions"][OFFER], 2)
         self.assertEqual(result["offer_attributed_approved_chf_transactions"][OFFER], 1)
 
+    def test_leads_declined_and_non_purchase_entries_cannot_be_reported_as_sales(self):
+        lead = sale("lead", P)
+        lead["type"] = "Lead"
+        declined = sale("declined", S, status="declined")
+        result = real_attribution([lead, declined], CATALOG)
+        self.assertEqual(result["attributed_chf_transactions"], 0)
+        self.assertEqual(result["attributed_approved_chf_transactions"], 0)
+
     def test_no_sales_remains_zero_and_duplicates_are_not_inflated(self):
         self.assertEqual(real_attribution([], CATALOG)["attributed_chf_transactions"], 0)
         row = sale("1", P)
