@@ -67,6 +67,24 @@ class ProductionAcceptanceTests(unittest.TestCase):
         self.assertTrue(result["awin_approved_chf_commissions_observed"])
         self.assertFalse(result["campaign_sale_attribution_verified"])
 
+    def test_actual_clickref_matched_approved_chf_sale_is_channel_attributed_only(self):
+        result = assess(RELEASE, [OFFER], dict(
+            LEDGER, transactions_observed_180d=1, approved_chf_transactions=1,
+            attributed_chf_transactions=1, attributed_approved_chf_transactions=1
+        ), now=NOW)
+        self.assertEqual(result["status"], "AWIN_APPROVED_CHF_CHANNEL_LINK_ATTRIBUTED_POST_UNPROVEN")
+        self.assertTrue(result["channel_link_sale_attribution_verified"])
+        self.assertTrue(result["channel_link_approved_commission_verified"])
+        self.assertFalse(result["campaign_sale_attribution_verified"])
+
+    def test_false_or_inconsistent_attribution_counts_are_ignored(self):
+        result = assess(RELEASE, [OFFER], dict(
+            LEDGER, transactions_observed_180d=0, approved_chf_transactions=0,
+            attributed_chf_transactions=1, attributed_approved_chf_transactions=1
+        ), now=NOW)
+        self.assertFalse(result["channel_link_sale_attribution_verified"])
+        self.assertFalse(result["channel_link_approved_commission_verified"])
+
     def test_pending_awin_transaction_not_approved_sale(self):
         result = assess(RELEASE, [OFFER], dict(LEDGER, transactions_observed_180d=1,
                           approved_chf_transactions=0), now=NOW)
