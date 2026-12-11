@@ -74,6 +74,30 @@ class AwinLedgerTests(unittest.TestCase):
             self.assertEqual(replay["new"], 0)
             self.assertEqual(replay["unchanged"], 1)
 
+    def test_genuine_ledger_channel_clickref_proof_requires_real_awin_row(self):
+        import json
+        from src.awin_clickref_attribution import reference
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.enc"
+            catalogue = Path(tmp) / "offers.json"
+            offer_id = "4fb77f63488af6719c948815"
+            catalogue.write_text(json.dumps([{"id":offer_id,
+                "affiliate_url": ("https://www.awin1.com/cread.php?awinmid=132251"
+                                  "&awinaffid=3142204"
+                                  "&ued=https%3A%2F%2Fai-eyewear.ch%2Feven-g2-kaufen%2F")}]))
+            item = row("actual-awin-fixture", advertiser="132251", status="approved")
+            item["clickRef"] = reference(offer_id, "dy3ko4nveu0o")
+            status = run(path, SECRET, "3142204", NOW,
+                         reader=lambda *args: [item],
+                         attribution_catalog=catalogue)
+            self.assertEqual(status["attributed_chf_transactions"], 1)
+            self.assertEqual(status["attributed_approved_chf_transactions"], 1)
+            self.assertNotIn(b"actual-awin-fixture", path.read_bytes())
+            empty = run(path, SECRET, "3142204", NOW,
+                        reader=lambda *args: [], attribution_catalog=catalogue)
+            self.assertEqual(empty["attributed_chf_transactions"], 0)
+            self.assertEqual(empty["attributed_approved_chf_transactions"], 0)
+
     def test_fetch_failure_keeps_previous_ciphertext(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "ledger.enc"
