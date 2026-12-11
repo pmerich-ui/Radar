@@ -23,9 +23,19 @@ from .merchant_product_data import extract
 PUBLISHER = "3142204"
 
 
-def _fresh(value, now):
-    timestamp = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    return timestamp.tzinfo is not None and timedelta(0) <= now - timestamp <= timedelta(hours=6)
+def _fresh(row, now):
+    # The feed's own product timestamp is optional and may describe a merchant
+    # update rather than the verified Awin download. Prefer our importer stamp.
+    value = row.get("feed_retrieved_at") or row.get("last_updated")
+    try:
+        stamp = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        raise ValueError("INVALID_FEED_TIMESTAMP") from None
+    if stamp.tzinfo is None:
+        raise ValueError("INVALID_FEED_TIMESTAMP")
+    if not timedelta(0) <= now - stamp <= timedelta(hours=6):
+        raise ValueError("STALE_FEED")
+    return True
 
 
 def _affiliate_from_feed(row):
@@ -63,8 +73,7 @@ def collect(feed, *, now=None, reader=read, limit=50):
                 reasons["INVALID_URL_OR_AFFILIATE_ID"] += 1
                 continue
             try:
-                if not _fresh(row.get("last_updated"), now):
-                    raise ValueError("STALE_FEED")
+                _fresh(row, now)
                 feed_price = Decimal(row["search_price"])
                 if not feed_price.is_finite() or feed_price <= 0:
                     raise ValueError("INVALID_FEED_PRICE")
@@ -102,7 +111,7 @@ def collect(feed, *, now=None, reader=read, limit=50):
                 counters["eligible"] += 1
             except (ValueError, OSError, KeyError, InvalidOperation, TypeError) as exc:
                 counters["blocked"] += 1
-                allowed = {"STALE_FEED", "INVALID_FEED_PRICE", "ROBOTS_DISALLOWED", "NO_STRUCTURED_CHF_IN_STOCK_OFFER", "LIVE_PRICE_MISMATCH", "CH_DELIVERY_NOT_PROVEN", "NO_UNIQUE_LIVE_CH_OFFER", "HOST_NOT_AUTHORIZED"}
+                allowed = {"STALE_FEED", "INVALID_FEED_TIMESTAMP", "INVALID_FEED_PRICE", "ROBOTS_DISALLOWED", "NO_STRUCTURED_CHF_IN_STOCK_OFFER", "LIVE_PRICE_MISMATCH", "CH_DELIVERY_NOT_PROVEN", "NO_UNIQUE_LIVE_CH_OFFER", "HOST_NOT_AUTHORIZED"}
                 reason = str(exc) if isinstance(exc, ValueError) and str(exc) in allowed else type(exc).__name__
                 reasons[reason] += 1
             if counters["checked"] < limit:
