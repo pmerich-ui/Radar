@@ -10,6 +10,7 @@ on:
       - 'src/firecrawl_merchant.py'
       - 'src/awin_stream_import.py'
       - 'src/awin_enhanced_feed.py'
+      - 'src/awin_ch_feed_aggregator.py'
       - 'src/verified_product_media.py'
       - 'src/media_handoff.py'
       - 'src/buffer_worker.py'
@@ -162,6 +163,19 @@ jobs:
           except Exception as exc:
               print("AWIN_FEED_READ_FAILED:"+type(exc).__name__)
           PY
+      - name: Add bounded additional authorized Swiss Awin product feeds
+        continue-on-error: true
+        env:
+          AWIN_FEED_URL: ${{ secrets.AWIN_FEED_URL }}
+          AWIN_DATAFEED_KEY: ${{ secrets.AWIN_DATAFEED_KEY }}
+        run: |
+          # Keep existing direct feed and append up to two active CH Awin feeds.
+          # Secrets and selected download URLs must never enter CI logs.
+          if [ -s "$RUNNER_TEMP/awin-products.csv" ]; then
+            python -m src.awin_ch_feed_aggregator
+          else
+            echo AWIN_EXTRA_FEEDS_BASE_FEED_UNAVAILABLE
+          fi
       - name: Test image and video rendering without publication
         continue-on-error: true
         run: python -m src.campaign_smoke
