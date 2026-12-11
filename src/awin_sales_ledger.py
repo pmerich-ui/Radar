@@ -209,7 +209,7 @@ def main() -> int:
             os.getenv("AWIN_PUBLISHER_ID", "3142204").strip(),
             datetime.now(timezone.utc),
             Path(args.priority_out) if args.priority_out else None,
-            os.getenv("AWIN_LEDGER_KEY") or None,
+            key_secret=os.getenv("AWIN_LEDGER_KEY") or None,
         )
         print(json.dumps({"status": "AWIN_LEDGER_ENCRYPTED_SAVED", **result}))
         return 0
