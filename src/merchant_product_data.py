@@ -171,6 +171,56 @@ def _price_evidence(offer):
     return values[0]
 
 
+def diagnose(html, product_url):
+    """Privacy-safe classification of why a live merchant page has no matched offer.
+
+    No URLs, identifying product details, content, or prices leave this helper.
+    This is strictly diagnostic; it never approves or replaces an Offer.
+    """
+    parser = StructuredData()
+    parser.feed(html)
+    graph = _graph_index(parser.documents, product_url)
+    products = [item for doc in parser.documents for item in nodes(doc)
+                if "Product" in types(item.get("@type", []))]
+    if not products:
+        return "NO_PRODUCT_NODE"
+    seen_identity = False
+    seen_offer = False
+    seen_stock = False
+    seen_chf_price = False
+    for product in products:
+        identity = _product_url(product)
+        for offer in _offers(product.get("offers", []), graph):
+            if "Offer" not in types(offer.get("@type", [])):
+                continue
+            if identity:
+                if not same_product(identity, product_url):
+                    continue
+            elif not same_product(offer.get("url"), product_url):
+                continue
+            seen_identity = True
+            seen_offer = True
+            if not _in_stock(offer.get("availability")):
+                continue
+            seen_stock = True
+            price = _price_evidence(offer)
+            try:
+                amount = Decimal(str(price))
+                if amount.is_finite() and amount > 0:
+                    seen_chf_price = True
+            except (TypeError, ValueError, InvalidOperation):
+                continue
+    if not seen_identity:
+        return "PRODUCT_IDENTITY_UNMATCHED"
+    if not seen_offer:
+        return "NO_MATCHING_OFFER"
+    if not seen_stock:
+        return "NO_IN_STOCK_OFFER"
+    if not seen_chf_price:
+        return "NO_VALID_CHF_OFFER_PRICE"
+    return "OFFER_STRUCTURE_MATCHED"
+
+
 def extract(html, product_url):
     parser = StructuredData()
     parser.feed(html)
