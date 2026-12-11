@@ -6,7 +6,7 @@ Do not print credentials, feed URLs or any individual tracking identifiers.
 import csv
 import io
 import os
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlsplit, unquote
 from urllib.request import Request, build_opener, HTTPSHandler
 from .awin_promotions import NoRedirect
 from .awin_stream_import import run as import_feed
@@ -26,6 +26,22 @@ def authorized_feed_url(value):
                 parsed.port in (None, 443))
     except ValueError:
         return False
+
+
+def key_from_working_feed_url(value):
+    """Read private existing download credentials without ever printing them."""
+    if not authorized_feed_url(value):
+        return ""
+    parts = urlsplit(value)
+    path = parts.path.split("/")
+    # Awin legacy product links place the datafeed key immediately after
+    # /datafeed/download/apikey/{key}; never accept arbitrary hosts or fields.
+    for index in range(len(path) - 3):
+        if path[index:index + 3] == ["datafeed", "download", "apikey"]:
+            candidate = unquote(path[index + 3])
+            if candidate and len(candidate) <= 500 and "/" not in candidate:
+                return candidate
+    return ""
 
 
 def select_ch_feeds(rows, existing_url="", limit=MAX_EXTRA_FEEDS):
@@ -88,15 +104,31 @@ def enrich(*, key=None, existing_url=None, fetch_list=retrieve_feed_list,
            importer=import_feed):
     key = key if key is not None else os.getenv("AWIN_DATAFEED_KEY", "")
     existing_url = existing_url if existing_url is not None else os.getenv("AWIN_FEED_URL", "")
-    if not key:
+    working_key = key_from_working_feed_url(existing_url)
+    keys = []
+    # Prefer the credential already proven by the successful 182633-row feed.
+    for candidate in (working_key, key):
+        if candidate and candidate not in keys:
+            keys.append(candidate)
+    if not keys:
         return {"status": "AWIN_EXTRA_FEEDS_KEY_MISSING", "attempted": 0, "succeeded": 0}
-    try:
-        feeds = select_ch_feeds(fetch_list(key), existing_url)
-    except Exception as exc:
-        # Do not leak secret-bearing endpoint URLs from HTTPError.
+    rows = None
+    last_error = None
+    for candidate in keys:
+        try:
+            rows = fetch_list(candidate)
+            break
+        except Exception as exc:
+            last_error = exc
+            if getattr(exc, "code", None) not in (401, 403, 404):
+                break
+    if rows is None:
+        exc = last_error
+        # No secret, full URL or HTTP response body is ever logged.
         return {"status": "AWIN_FEED_LIST_UNAVAILABLE", "error_type": type(exc).__name__,
                 **({"http_code": exc.code} if hasattr(exc, "code") else {}),
                 "attempted": 0, "succeeded": 0}
+    feeds = select_ch_feeds(rows, existing_url)
     passed = 0
     failures = {}
     for url in feeds:

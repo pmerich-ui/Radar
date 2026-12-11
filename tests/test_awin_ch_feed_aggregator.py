@@ -14,6 +14,43 @@ def feed_info(url, **other):
 
 
 class SwissFeedTest(unittest.TestCase):
+    def test_extracts_existing_verified_download_key_without_leaking_it(self):
+        from src.awin_ch_feed_aggregator import key_from_working_feed_url
+        self.assertEqual(key_from_working_feed_url(
+            "https://productdata.awin.com/datafeed/download/apikey/valid%2Dkey/123.csv"),
+            "valid-key")
+        self.assertEqual(key_from_working_feed_url(
+            "https://productdata.awin.com/datafeed/download/apikey/valid-key"),
+            "valid-key")
+        self.assertEqual(key_from_working_feed_url(
+            "https://evil.example/datafeed/download/apikey/valid-key"), "")
+        self.assertEqual(key_from_working_feed_url("https://productdata.awin.com/no-key"), "")
+
+    def test_proven_download_key_is_tried_first_and_existing_key_is_fallback(self):
+        import urllib.error
+        seen = []
+        def fetch(key):
+            seen.append(key)
+            if key == "working-secret":
+                return [feed_info("https://productdata.awin.com/second.csv")]
+            raise urllib.error.HTTPError("https://example.invalid", 401, "Unauthorized", None, None)
+        result = enrich(key="old-secret",
+                        existing_url="https://productdata.awin.com/datafeed/download/apikey/working-secret/first.csv",
+                        fetch_list=fetch, importer=lambda url, append: None)
+        self.assertEqual(result["succeeded"], 1)
+        self.assertEqual(seen, ["working-secret"])
+        seen.clear()
+        result = enrich(key="backup-secret",
+                        existing_url="https://productdata.awin.com/datafeed/download/apikey/bad-secret/first.csv",
+                        fetch_list=lambda key: seen.append(key) or (
+                            [feed_info("https://productdata.awin.com/second.csv")]
+                            if key == "backup-secret" else
+                            (_ for _ in ()).throw(urllib.error.HTTPError(
+                                "https://example.invalid", 401, "Unauthorized", None, None))),
+                        importer=lambda url, append: None)
+        self.assertEqual(result["succeeded"], 1)
+        self.assertEqual(seen, ["bad-secret", "backup-secret"])
+
     def test_feedlist_swiss_only_and_allowlisted_host(self):
         rows = [
             feed_info("https://productdata.awin.com/a.csv", **{"Last Imported": "2026-12-11"}),
