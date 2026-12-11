@@ -1,4 +1,7 @@
 {
   "sha256": "cb2a74b0a659474da24069614f1a7e9072425db3221bebf05e66f69c0fe1913f",
-  "status": "CLAIMED"
+  "status": "SCHEDULED",
+  "post_id": "6b1bbf39fed779e34349238d",
+  "asset_id": "6b1bbf387fa5eae09a360564",
+  "due_at": "2026-12-11T09:15:37.303Z"
 }
