@@ -54,7 +54,7 @@ class PublicationBudgetTests(unittest.TestCase):
     def test_sixth_attempt_blocks_before_any_provider_call(self):
         self.ready()
         self.budget(5)
-        with patch("src.buffer_worker.configure_destination") as dest, \\
+        with patch("src.buffer_worker.configure_destination") as dest, \
              patch("src.buffer_worker.deliver") as publish:
             self.assertEqual(run(self.root), "PUBLICATION_ROLLING_LIMIT")
             dest.assert_not_called()
