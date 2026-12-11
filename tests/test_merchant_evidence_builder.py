@@ -52,6 +52,24 @@ class EvidenceBuilderTests(unittest.TestCase):
         self.assertEqual(len(proofs), 1)
         self.assertEqual(proofs["123:456"]["visual_mode"], "original_typography")
 
+    def test_equivalent_schema_variants(self):
+        self.document["@type"] = "https://schema.org/Product"
+        self.document["url"] = "/product/456/"
+        offer = self.document["offers"]
+        offer["@type"] = ["https://schema.org/Offer"]
+        offer["availability"] = "InStock"
+        offer["shippingDetails"]["shippingDestination"]["addressCountry"] = {"identifier": "CH"}
+        with patch("src.merchant_evidence_builder.time.sleep"):
+            counts, proofs = collect(self.feed, now=NOW, reader=self.reader)
+        self.assertEqual(counts["eligible"], 1)
+
+    def test_other_product_query_not_accepted(self):
+        self.document["url"] = PRODUCT + "?variant=other"
+        with patch("src.merchant_evidence_builder.time.sleep"):
+            counts, proofs = collect(self.feed, now=NOW, reader=self.reader)
+        self.assertFalse(proofs)
+        self.assertEqual(counts["blocked_reasons"]["NO_STRUCTURED_CHF_IN_STOCK_OFFER"], 1)
+
     def test_wrong_merchant_price_blocks(self):
         self.document["offers"]["price"] = "21.90"
         with patch("src.merchant_evidence_builder.time.sleep"):
