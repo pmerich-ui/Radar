@@ -1,6 +1,18 @@
 {
   "version": 1,
-  "last_updated": null,
-  "disclosure": "Mit * gekennzeichnete Links können Affiliate-Links sein. Wir erhalten gegebenenfalls eine Provision. Preise werden vor Veröffentlichung geprüft.",
-  "offers": []
+  "last_updated": "2026-12-11T14:36:34.254288+00:00",
+  "disclosure": "Werbung · Affiliate-Links. Bei einem Kauf kann eine Provision entstehen.",
+  "offers": [
+    {
+      "id": "4fb77f63488af6719c948815",
+      "title": "Even G2 Smart Glasses",
+      "merchant": "AI Eyewear Schweiz",
+      "url": "https://www.awin1.com/cread.php?awinmid=132251&awinaffid=3142204&ued=https%3A%2F%2Fai-eyewear.ch%2Feven-g2-kaufen%2F&platform=pl",
+      "status": "verified",
+      "affiliate": true,
+      "price_chf": 699.0,
+      "verified_at": "2026-12-11T14:36:22.676316+00:00",
+      "valid_until": "2026-12-11T20:36:18.976919+00:00"
+    }
+  ]
 }
