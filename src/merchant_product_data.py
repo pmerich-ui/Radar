@@ -69,12 +69,40 @@ def nodes(value):
         yield from nodes(value.get("@graph", []))
 
 
-def _offers(value):
-    """Follow embedded offers and @graph references but never resolve remote URLs."""
+def _graph_index(documents, target):
+    """Resolve same-document JSON-LD references only, never retrieve remote nodes."""
+    index = {}
+    target_url = urlsplit(target)
+    for document in documents:
+        for item in nodes(document):
+            identifier = item.get("@id")
+            if not isinstance(identifier, str) or not identifier:
+                continue
+            resolved = urlsplit(urljoin(target, identifier))
+            # @graph IDs must describe this exact page, possibly with a
+            # fragment. Remote / related-product IDs cannot be trusted.
+            if ((resolved.scheme, resolved.netloc, resolved.path.rstrip("/"), resolved.query)
+                    != (target_url.scheme, target_url.netloc, target_url.path.rstrip("/"), target_url.query)):
+                continue
+            index[identifier] = item
+    return index
+
+
+def _resolve(document, index):
+    if not isinstance(document, dict):
+        return None
+    if len(document) == 1 and "@id" in document:
+        return index.get(document["@id"])
+    return document
+
+
+def _offers(value, index=None):
+    """Follow embedded offers or same-page @graph references only."""
     offers = value if isinstance(value, list) else [value]
     for offer in offers:
-        if isinstance(offer, dict):
-            yield offer
+        actual = _resolve(offer, index or {})
+        if isinstance(actual, dict):
+            yield actual
 
 
 def _in_stock(value):
@@ -82,14 +110,18 @@ def _in_stock(value):
             and value.rstrip("/").rsplit("/", 1)[-1].rsplit("#", 1)[-1] == "InStock")
 
 
-def _shipping_to_ch(offer):
+def _shipping_to_ch(offer, index=None):
+    # Only explicit shippingDestination facts establish Swiss delivery.
+    # A general worldwide-store claim or return region is not sufficient.
     shipping = offer.get("shippingDetails", [])
     for detail in shipping if isinstance(shipping, list) else [shipping]:
-        if not isinstance(detail, dict):
+        actual = _resolve(detail, index or {})
+        if not isinstance(actual, dict):
             continue
-        destination = detail.get("shippingDestination")
+        destination = actual.get("shippingDestination")
         for target in destination if isinstance(destination, list) else [destination]:
-            if isinstance(target, dict) and "CH" in countries(target.get("addressCountry")):
+            value = _resolve(target, index or {})
+            if isinstance(value, dict) and "CH" in countries(value.get("addressCountry")):
                 return True
     return False
 
@@ -132,14 +164,22 @@ def extract(html, product_url):
     parser = StructuredData()
     parser.feed(html)
     results = []
+    graph = _graph_index(parser.documents, product_url)
     for document in parser.documents:
         for product in nodes(document):
             if "Product" not in types(product.get("@type", [])):
                 continue
-            if not same_product(_product_url(product), product_url):
-                continue
-            for offer in _offers(product.get("offers", [])):
+            identified = _product_url(product)
+            # Some merchants identify a product only through its Offer.url.
+            # Accept this ONLY if Product itself has no conflicting identity,
+            # and the offer URL is the exact requested product URL.
+            for offer in _offers(product.get("offers", []), graph):
                 if "Offer" not in types(offer.get("@type")):
+                    continue
+                if identified:
+                    if not same_product(identified, product_url):
+                        continue
+                elif not same_product(offer.get("url"), product_url):
                     continue
                 if not _in_stock(offer.get("availability")):
                     continue
@@ -153,7 +193,7 @@ def extract(html, product_url):
                     "title": product.get("name"), "price": str(price),
                     "currency": "CHF", "image": product.get("image"),
                     "product_url": product_url, "in_stock": True,
-                    "swiss_delivery_hint": _shipping_to_ch(offer),
+                    "swiss_delivery_hint": _shipping_to_ch(offer, graph),
                     "rights_verified": False, "affiliate_verified": False,
                 })
     return results
