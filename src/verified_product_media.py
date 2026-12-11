@@ -51,7 +51,8 @@ def _receipt(brief, digest, content_key, now):
     caption = ("Werbung | Affiliate-Link · " + brief["title"][:130] +
                " bei " + brief["merchant"][:55] + " · CHF " +
                format(float(brief["price"]), ".2f") +
-               ". Geprüftes Angebot auf DealRadar Schweiz. Preise können sich ändern.")
+               ". Geprüftes Angebot auf DealRadar Schweiz. Preise können sich ändern. "
+               "Angebot: https://pmerich-ui.github.io/Radar/?src=dy3ko4nveu0o")
     return {
         "sha256": digest, "channel_handle": TARGET, "content_key": content_key,
         "approved_at": now.isoformat(), "caption": caption,
