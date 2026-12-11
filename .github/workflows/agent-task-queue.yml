@@ -7,6 +7,8 @@ on:
       - 'src/merchant_campaign_runner.py'
       - 'src/verified_offer_catalog.py'
       - 'src/merchant_evidence_builder.py'
+      - 'src/merchant_product_data.py'
+      - 'tests/test_merchant_schema_variants.py'
       - 'src/firecrawl_merchant.py'
       - 'src/awin_stream_import.py'
       - 'src/awin_enhanced_feed.py'
