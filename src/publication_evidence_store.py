@@ -11,16 +11,17 @@ import subprocess
 from urllib.parse import urlsplit
 
 POST_ID = re.compile(r"[A-Za-z0-9_-]{1,96}")
-VIDEO_PATH = re.compile(r"/@dy3ko4nveu0o/video/[0-9]{12,24}/?")
+VIDEO_PATH = re.compile(r"/@(?P<channel>dy3ko4nveu0o|erco227)/video/[0-9]{12,24}/?")
 
 
-def _canonical(url):
+def _canonical(url, channel_handle="dy3ko4nveu0o"):
     if not isinstance(url, str) or len(url) > 512:
         raise ValueError("INVALID_TIKTOK_URL")
     parts = urlsplit(url)
     if (parts.scheme != "https" or parts.hostname not in {"www.tiktok.com", "tiktok.com"}
             or parts.username or parts.password or parts.port not in (None, 443)
-            or not VIDEO_PATH.fullmatch(parts.path)):
+            or not VIDEO_PATH.fullmatch(parts.path)
+            or VIDEO_PATH.fullmatch(parts.path).group("channel") != channel_handle):
         raise ValueError("INVALID_TIKTOK_URL")
     return "https://www.tiktok.com" + parts.path.rstrip("/")
 
@@ -59,7 +60,7 @@ def persist_verified(root, audit_result, *, git_call=_git, now=None):
         for post_id, record in state["posts"].items():
             if (not isinstance(post_id, str) or not POST_ID.fullmatch(post_id)
                     or not isinstance(record, dict)
-                    or record.get("url") != _canonical(record.get("url"))
+                    or record.get("url") != _canonical(record.get("url"), record.get("channel_handle", "dy3ko4nveu0o"))
                     or not isinstance(record.get("verified_at"), str)):
                 raise ValueError("INVALID_LEDGER")
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat()
@@ -70,12 +71,15 @@ def persist_verified(root, audit_result, *, git_call=_git, now=None):
         post_id = item.get("post_id")
         if not isinstance(post_id, str) or not POST_ID.fullmatch(post_id):
             raise ValueError("INVALID_POST_ID")
-        url = _canonical(item.get("url"))
+        channel_handle = item.get("channel_handle", "dy3ko4nveu0o")
+        if channel_handle not in ("dy3ko4nveu0o", "erco227"):
+            raise ValueError("INVALID_CHANNEL_HANDLE")
+        url = _canonical(item.get("url"), channel_handle)
         if post_id in state["posts"]:
-            if state["posts"][post_id]["url"] != url:
+            if state["posts"][post_id]["url"] != url or state["posts"][post_id].get("channel_handle", "dy3ko4nveu0o") != channel_handle:
                 raise ValueError("CONFLICTING_PUBLICATION_URL")
             continue
-        state["posts"][post_id] = {"url": url, "verified_at": now}
+        state["posts"][post_id] = {"url": url, "verified_at": now, "channel_handle": channel_handle}
         additions += 1
     if not additions:
         return "ALREADY_RECORDED"
