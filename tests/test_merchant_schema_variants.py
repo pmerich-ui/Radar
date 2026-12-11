@@ -149,6 +149,22 @@ class SchemaVariantTests(unittest.TestCase):
         p = product()
         self.assertEqual(extract(markup(p), URL + "?ref=other"), [])
 
+    def test_private_schema_diagnostic_stages(self):
+        from src.merchant_product_data import diagnose
+        self.assertEqual(diagnose(markup({"@type": "WebPage", "@id": URL}), URL),
+                         "NO_PRODUCT_NODE")
+        p = product()
+        p["mainEntityOfPage"] = {"@id": URL + "?variant=wrong"}
+        self.assertEqual(diagnose(markup(p), URL),
+                         "PRODUCT_IDENTITY_UNMATCHED")
+        p = product()
+        p["offers"]["availability"] = "https://schema.org/OutOfStock"
+        self.assertEqual(diagnose(markup(p), URL), "NO_IN_STOCK_OFFER")
+        p = product()
+        p["offers"]["priceSpecification"]["priceCurrency"] = "EUR"
+        self.assertEqual(diagnose(markup(p), URL), "NO_VALID_CHF_OFFER_PRICE")
+        self.assertEqual(diagnose(markup(product()), URL), "OFFER_STRUCTURE_MATCHED")
+
     def test_out_of_stock_rejected(self):
         p = product()
         p["offers"]["availability"] = "https://schema.org/OutOfStock"
