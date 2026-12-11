@@ -32,17 +32,23 @@ def run(url, *, append=False):
                 count = scanned = 0
                 header = [*(f for f in reader.fieldnames if f != "feed_retrieved_at"), "feed_retrieved_at"]
                 seen = set()
-                # Awin feeds share the same standard schema. Keep the existing
-                # verified candidate pool; do not overwrite it with each feed.
+                # Other active Awin merchant feeds may have extra/missing optional
+                # columns. Project into the existing trusted header, but require
+                # every field needed for independent publisher/price checking.
                 if append and target.exists():
                     with target.open(encoding="utf-8", newline="") as existing_stream:
                         old_reader = csv.DictReader(existing_stream)
-                        if old_reader.fieldnames != header:
-                            raise ValueError("AWIN_FEED_MERGE_SCHEMA_MISMATCH")
+                        required = {"merchant_id", "aw_product_id", "currency", "search_price",
+                                    "in_stock", "merchant_deep_link", "aw_deep_link", "product_name"}
+                        if not required.issubset(set(reader.fieldnames or [])):
+                            raise ValueError("AWIN_EXTRA_FEED_MISSING_REQUIRED_FIELDS")
+                        if not required.issubset(set(old_reader.fieldnames or [])):
+                            raise ValueError("AWIN_EXISTING_FEED_MISSING_REQUIRED_FIELDS")
+                        header = old_reader.fieldnames
                         seen = {(r.get("merchant_id", "") + ":" + r.get("aw_product_id", ""))
                                 for r in old_reader if r.get("merchant_id") and r.get("aw_product_id")}
                 with target.with_suffix(".tmp").open("w",encoding="utf-8",newline="") as out:
-                    writer = csv.DictWriter(out,fieldnames=header)
+                    writer = csv.DictWriter(out,fieldnames=header,extrasaction="ignore")
                     writer.writeheader()
                     if append and target.exists():
                         with target.open(encoding="utf-8", newline="") as old_stream:
@@ -61,6 +67,8 @@ def run(url, *, append=False):
                             continue
                         if append and key != ":":
                             seen.add(key)
+                        if append and not row.get("merchant_id"):
+                            continue
                         row["feed_retrieved_at"] = datetime.now(timezone.utc).isoformat()
                         writer.writerow(row)
                         count += 1
