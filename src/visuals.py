@@ -63,7 +63,8 @@ def product_kind(topic):
     if any(t in low for t in ("unboxing","bestellt","geliefert","versand")):return "parcel"
     if any(t in low for t in ("geschenk",)):return "gift"
     if any(t in low for t in ("rabatt","black friday","preisvergleich","schnäppchen")):return "tag"
-    return "phone"
+    if any(t in low for t in ("smartphone","handy")):return "phone"
+    return "checklist"
 
 def frame(image,item,stage,seed):
     """Render 3 illustrated video keyframes: hook, contrast, practical resolution."""
