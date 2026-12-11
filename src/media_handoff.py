@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import subprocess
 from .video_qa_agent import inspect
+from .buffer_delivery import image_qa
 from .buffer_worker import TARGET, git
 
 FLAGS = ("rights_verified", "facts_verified", "publication_authorized")
@@ -17,8 +18,10 @@ def stage(video, receipt, checkout, qa=inspect, git_call=git):
     evidence = json.loads(Path(receipt).read_text(encoding="utf-8"))
     data = video.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
-    if video.suffix.lower() != ".mp4" or not 0 < len(data) <= 100*1024*1024:
+    ext = video.suffix.lower()
+    if ext not in (".mp4", ".png", ".jpg", ".jpeg") or not 0 < len(data) <= 100*1024*1024:
         raise ValueError("INVALID_MEDIA")
+    ready_name = "video.mp4" if ext == ".mp4" else "image" + ext
     if evidence.get("sha256") != digest or evidence.get("channel_handle") != TARGET:
         raise ValueError("MEDIA_HASH_MISMATCH")
     if any(evidence.get(k) is not True for k in FLAGS) or type(evidence.get("affiliate_ad")) is not bool:
@@ -30,8 +33,11 @@ def stage(video, receipt, checkout, qa=inspect, git_call=git):
     approved = datetime.fromisoformat(evidence["approved_at"].replace("Z","+00:00"))
     if approved.tzinfo is None or not timedelta(0) <= datetime.now(timezone.utc)-approved <= timedelta(hours=24):
         raise ValueError("STALE_APPROVAL")
-    if qa(video).get("status") != "TECHNICAL_PASS":
-        raise ValueError("TECHNICAL_QA_REQUIRED")
+    if ext == ".mp4":
+        if qa(video).get("status") != "TECHNICAL_PASS":
+            raise ValueError("TECHNICAL_QA_REQUIRED")
+    elif not image_qa(video):
+        raise ValueError("IMAGE_TECHNICAL_QA_REQUIRED")
     if git_call(root,"branch","--show-current").stdout.strip() != "dealradar-media":
         raise ValueError("WRONG_MEDIA_BRANCH")
     if git_call(root,"status","--porcelain").stdout.strip():
@@ -41,29 +47,38 @@ def stage(video, receipt, checkout, qa=inspect, git_call=git):
         raise ValueError("INVALID_ASSET_PATH")
     if (root/"delivery-locks"/(digest+".json")).exists():
         return "DUPLICATE_PREVENTED"
-    if (ready/"receipt.json").exists() or (ready/"video.mp4").exists():
-        if not (ready/"receipt.json").is_file() or not (ready/"video.mp4").is_file():
+    slot_names = ("video.mp4", "image.png", "image.jpg", "image.jpeg")
+    current_assets = [ready / name for name in slot_names if (ready / name).exists()]
+    old_asset = None
+    if (ready / "receipt.json").exists() or current_assets:
+        if not (ready / "receipt.json").is_file() or len(current_assets) != 1:
             raise ValueError("INCOMPLETE_READY_SLOT")
-        previous = json.loads((ready/"receipt.json").read_text())
-        old = hashlib.sha256((ready/"video.mp4").read_bytes()).hexdigest()
+        old_asset = current_assets[0]
+        if old_asset.is_symlink():
+            raise ValueError("INVALID_ASSET_PATH")
+        previous = json.loads((ready / "receipt.json").read_text())
+        old = hashlib.sha256(old_asset.read_bytes()).hexdigest()
         if previous.get("sha256") != old:
             raise ValueError("INVALID_READY_SLOT")
         if old == digest:
             return "ALREADY_STAGED"
-        marker = root/"delivery-locks"/(old+".json")
+        marker = root / "delivery-locks" / (old + ".json")
         if not marker.is_file() or json.loads(marker.read_text()).get("status") != "SCHEDULED":
             raise ValueError("READY_SLOT_OCCUPIED")
     public = {k:evidence[k] for k in ("sha256","channel_handle","approved_at","caption","affiliate_ad",*FLAGS,*AFFILIATE_FLAGS) if k in evidence}
     ready.mkdir(exist_ok=True)
-    for name in ("video.mp4","receipt.json"):
-        if (ready/name).is_symlink():
+    for name in (*slot_names, "receipt.json"):
+        if (ready / name).is_symlink():
             raise ValueError("INVALID_ASSET_PATH")
-    (ready/"video.mp4").write_bytes(data)
-    (ready/"receipt.json").write_text(json.dumps(public,ensure_ascii=False)+"\n",encoding="utf-8")
-    git_call(root,"add","--","ready/video.mp4","ready/receipt.json")
+    if old_asset is not None and old_asset.name != ready_name:
+        old_asset.unlink()
+    (ready / ready_name).write_bytes(data)
+    (ready / "receipt.json").write_text(json.dumps(public,ensure_ascii=False)+"\\n",encoding="utf-8")
+    git_call(root,"add","-A","--","ready")
     git_call(root,"-c","user.name=DealRadar production","-c","user.email=41898282+github-actions[bot]@users.noreply.github.com","commit","-m","Stage verified media "+digest[:12])
     git_call(root,"push","origin","HEAD:refs/heads/dealradar-media")
     return "STAGED"
+
 
 if __name__ == "__main__":
     p=argparse.ArgumentParser()
