@@ -7,6 +7,8 @@ on:
       - 'src/merchant_campaign_runner.py'
       - 'src/verified_offer_catalog.py'
       - 'src/merchant_evidence_builder.py'
+      - 'src/merchant_firstparty_ai_eyewear.py'
+      - 'tests/test_merchant_firstparty_ai_eyewear.py'
       - 'src/merchant_product_data.py'
       - 'src/merchant_microdata.py'
       - 'tests/test_merchant_microdata.py'
