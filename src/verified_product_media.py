@@ -1,7 +1,8 @@
-"""Stage one proven affiliate image through the sole existing serial Buffer worker.
+"""Produce original evidence-based affiliate images and short videos, then stage one.
 
-Requires the exact same independently verified private evidence and public
-website catalog. Never calls Buffer directly or uploads evidence/merchant photos.
+Uses only private current Awin+merchant proof and the pre-existing serialized
+Buffer media branch. Never contacts Buffer directly, and never republishes the
+same product/price/content-kind regardless of media encoding differences.
 """
 import argparse
 import csv
@@ -17,19 +18,40 @@ from .media_handoff import stage
 from .buffer_worker import TARGET
 
 
+def _key(brief, kind):
+    basis = "|".join((kind, str(brief["merchant_id"]), str(brief["aw_product_id"]), str(brief["price"])))
+    return hashlib.sha256(basis.encode("utf-8")).hexdigest()
+
+
+def _receipt(brief, digest, content_key, now):
+    caption = ("Werbung | Affiliate-Link · " + brief["title"][:130] +
+               " bei " + brief["merchant"][:55] + " · CHF " +
+               format(float(brief["price"]), ".2f") +
+               ". Geprüftes Angebot auf DealRadar Schweiz. Preise können sich ändern.")
+    return {
+        "sha256": digest, "channel_handle": TARGET, "content_key": content_key,
+        "approved_at": now.isoformat(), "caption": caption,
+        "affiliate_ad": True, "rights_verified": True, "facts_verified": True,
+        "publication_authorized": True, "price_verified": True,
+        "delivery_verified": True, "affiliate_verified": True,
+        "disclosure_verified": True
+    }
+
+
 def run(feed, evidence, output, checkout, *, now=None, stage_media=stage):
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     docs, _ = select_verified(feed, evidence, now=now)
+    empty = {"images_rendered": 0, "videos_rendered": 0, "images_staged": 0, "videos_staged": 0}
     if not docs:
-        return {"status": "NO_VERIFIED_MEDIA", "images_rendered": 0, "images_staged": 0}
-    # The website's links must agree exactly with the same private feed/proofs.
+        return {"status": "NO_VERIFIED_MEDIA", **empty}
+    # One out of three hourly slots targets a short affiliate video, subject
+    # to available independent proof and the provider's posting/cooldown gate.
+    kind = "video" if now.hour % 3 == 0 else "image"
     allowed = {x["affiliate_url"] for x in docs}
     proofs = json.loads(Path(evidence).read_text(encoding="utf-8"))
     root = Path(output)
     root.mkdir(parents=True, exist_ok=True)
-    candidates = []
-    rendered = 0
-    seen = set()
+    candidates, seen = [], set()
     with Path(feed).open(encoding="utf-8-sig", newline="") as stream:
         for row in csv.DictReader(stream):
             url = row.get("aw_deep_link")
@@ -41,51 +63,58 @@ def run(feed, evidence, output, checkout, *, now=None, stage_media=stage):
             if not isinstance(proof, dict):
                 continue
             brief = dict(proof, title=row["product_name"], merchant=row["merchant_name"], currency="CHF")
+            content_key = _key(brief, kind)
+            if (Path(checkout) / "content-locks" / (content_key + ".json")).exists():
+                continue
+            if kind == "video":
+                # Original, programmatically synthesized audio; no third-party music.
+                from .producer import music
+                seed = int(content_key[:8], 16)
+                audio_name = "original-" + content_key[:16] + ".wav"
+                audio_path = Path(evidence).parent / audio_name
+                music(audio_path, 15, seed)
+                brief["audio"] = audio_name
+                brief["audio_sha256"] = hashlib.sha256(audio_path.read_bytes()).hexdigest()
+                brief["audio_rights_evidence"] = "dealradar_original_programmatic_synthesis"
             with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json",
                                              dir=Path(evidence).parent) as manifest:
                 json.dump(brief, manifest)
                 manifest.flush()
                 result = produce(manifest.name, root)
-            if not result.get("image") or not result.get("image_sha256"):
+            media_name = result.get("video" if kind == "video" else "image")
+            digest = result.get("video_sha256" if kind == "video" else "image_sha256")
+            if not media_name or not digest:
                 continue
-            rendered += 1
-            candidates.append((root / result["image"], brief, result["image_sha256"]))
+            if kind == "video" and result.get("technical_qa", {}).get("status") != "TECHNICAL_PASS":
+                continue
+            candidates.append((root / media_name, brief, digest, content_key))
+            # A video render is expensive. At most three new candidate videos
+            # per hourly invocation; only one may enter the publishing slot.
+            if kind == "video" and len(candidates) >= 3:
+                break
+    counts = {**empty, "images_rendered": len(candidates) if kind == "image" else 0,
+              "videos_rendered": len(candidates) if kind == "video" else 0}
     if not candidates:
-        return {"status": "NO_RENDERED_MEDIA", "images_rendered": rendered, "images_staged": 0}
-    # Advance past a durable delivery lock, without reposting the same image.
-    # An occupied staging slot is never overwritten until its lock is confirmed.
-    for image, brief, digest in candidates:
+        return {"status": "NO_NEW_VERIFIED_" + kind.upper(), **counts}
+    for media, brief, digest, content_key in candidates:
         if (Path(checkout) / "delivery-locks" / (digest + ".json")).exists():
             continue
-        caption = ("Werbung | Affiliate-Link · " + brief["title"][:130] +
-                   " bei " + brief["merchant"][:55] + " · CHF " +
-                   format(float(brief["price"]), ".2f") +
-                   ". Geprüftes Angebot auf DealRadar Schweiz. Preise können sich ändern.")
-        receipt = {
-            "sha256": digest, "channel_handle": TARGET,
-            "approved_at": now.isoformat(), "caption": caption,
-            "affiliate_ad": True, "rights_verified": True,
-            "facts_verified": True, "publication_authorized": True,
-            "price_verified": True, "delivery_verified": True,
-            "affiliate_verified": True, "disclosure_verified": True
-        }
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json",
                                          dir=Path(evidence).parent) as temporary:
-            json.dump(receipt, temporary)
+            json.dump(_receipt(brief, digest, content_key, now), temporary)
             temporary.flush()
             try:
-                outcome = stage_media(image, temporary.name, checkout)
+                outcome = stage_media(media, temporary.name, checkout)
             except ValueError as exc:
                 if str(exc) == "READY_SLOT_OCCUPIED":
-                    return {"status": "WAITING_FOR_DELIVERY", "images_rendered": rendered, "images_staged": 0}
+                    return {"status": "WAITING_FOR_DELIVERY", **counts}
                 raise
         if outcome in ("STAGED", "ALREADY_STAGED"):
-            return {"status": outcome, "images_rendered": rendered,
-                    "images_staged": int(outcome == "STAGED")}
+            counts["videos_staged" if kind == "video" else "images_staged"] = int(outcome == "STAGED")
+            return {"status": outcome, **counts}
         if outcome != "DUPLICATE_PREVENTED":
             raise ValueError("UNEXPECTED_HANDOFF_RESULT")
-    return {"status": "ALL_IMAGES_ALREADY_CLAIMED",
-            "images_rendered": rendered, "images_staged": 0}
+    return {"status": "ALL_MEDIA_ALREADY_CLAIMED", **counts}
 
 
 def main():
