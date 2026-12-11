@@ -7,6 +7,8 @@ on:
       - 'src/merchant_campaign_runner.py'
       - 'src/verified_offer_catalog.py'
       - 'src/merchant_evidence_builder.py'
+      - 'src/firecrawl_merchant.py'
+      - 'src/awin_stream_import.py'
       - 'src/verified_product_media.py'
       - 'src/media_handoff.py'
       - 'src/buffer_worker.py'
@@ -243,7 +245,13 @@ jobs:
           PY
       - name: Independently check current CHF feed against live merchant product facts
         continue-on-error: true
+        env:
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+          FIRECRAWL_DAILY_MAX: ${{ vars.FIRECRAWL_DAILY_MAX }}
+          FIRECRAWL_MEDIA_CHECKOUT: media-worktree
         run: |
+          # No extra Firecrawl spend unless an explicit daily quota is set.
+          export FIRECRAWL_DAILY_MAX="${FIRECRAWL_DAILY_MAX:-0}"
           if [ -s "$RUNNER_TEMP/awin-products.csv" ]; then
             python -m src.merchant_evidence_builder \
               --feed "$RUNNER_TEMP/awin-products.csv" \
