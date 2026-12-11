@@ -84,6 +84,56 @@ class SchemaVariantTests(unittest.TestCase):
         self.assertEqual(len(items), 1)
         self.assertFalse(items[0]["swiss_delivery_hint"])
 
+    def test_offer_url_identifies_exact_product_when_product_url_missing(self):
+        p = product()
+        p.pop("mainEntityOfPage")
+        p["offers"]["url"] = URL
+        items = extract(markup(p), URL)
+        self.assertEqual(len(items), 1)
+        self.assertTrue(items[0]["swiss_delivery_hint"])
+
+    def test_unrelated_offer_url_does_not_infer_product_identity(self):
+        p = product()
+        p.pop("mainEntityOfPage")
+        p["offers"]["url"] = "https://shop.example/product/other"
+        self.assertEqual(extract(markup(p), URL), [])
+
+    def test_conflicting_product_url_rejects_matching_offer_url(self):
+        p = product()
+        p["url"] = "https://shop.example/product/other"
+        p["offers"]["url"] = URL
+        self.assertEqual(extract(markup(p), URL), [])
+
+    def test_same_page_graph_offer_and_shipping_reference(self):
+        p = {"@type": "Product", "url": URL, "name": "Testware",
+             "offers": {"@id": "#deal"}}
+        offer = {"@type": "Offer", "@id": "#deal", "priceCurrency": "CHF",
+                 "price": "34.90", "availability": "https://schema.org/InStock",
+                 "shippingDetails": {"@id": "#shipping"}}
+        shipping = {"@id": "#shipping", "@type": "OfferShippingDetails",
+                    "shippingDestination": {"@type": "DefinedRegion", "addressCountry": "CH"}}
+        items = extract(markup({"@graph": [p, offer, shipping]}), URL)
+        self.assertEqual(len(items), 1)
+        self.assertTrue(items[0]["swiss_delivery_hint"])
+
+    def test_remote_or_unrelated_graph_offer_never_confirms_price(self):
+        p = {"@type": "Product", "url": URL, "name": "Testware",
+             "offers": {"@id": "https://other.example/product#deal"}}
+        offer = {"@type": "Offer", "@id": "https://other.example/product#deal",
+                 "price": "34.90", "priceCurrency": "CHF",
+                 "availability": "https://schema.org/InStock",
+                 "shippingDetails": {"shippingDestination": {"addressCountry": "CH"}}}
+        self.assertEqual(extract(markup({"@graph": [p, offer]}), URL), [])
+
+    def test_no_swiss_shipping_still_not_sufficient_with_offer_url(self):
+        p = product()
+        p.pop("mainEntityOfPage")
+        p["offers"]["url"] = URL
+        p["offers"]["shippingDetails"]["shippingDestination"]["addressCountry"] = "DE"
+        items = extract(markup(p), URL)
+        self.assertEqual(len(items), 1)
+        self.assertFalse(items[0]["swiss_delivery_hint"])
+
     def test_out_of_stock_rejected(self):
         p = product()
         p["offers"]["availability"] = "https://schema.org/OutOfStock"
