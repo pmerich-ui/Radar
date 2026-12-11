@@ -105,6 +105,8 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
                 else:
                     diagnostics["pages_without_jsonld"] += 1
                 products = extract(html, url)
+                if products and "itemscope" in html.lower() and "itemtype" in html.lower():
+                    diagnostics["pages_with_supported_html_microdata"] += 1
                 if products:
                     diagnostics["pages_with_exact_chf_instock_structured_offer"] += 1
                 elif "application/ld+json" in html.lower():
@@ -145,8 +147,8 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
                     "merchant_id": row["merchant_id"], "aw_product_id": row["aw_product_id"],
                     "price": str(feed_price), "product_url": url,
                     "affiliate_url": row["aw_deep_link"], "image_url": row.get("merchant_image_url", ""),
-                    "checked_at": checked, "price_evidence": "live_merchant_jsonld_exact_price",
-                    "delivery_evidence": "live_merchant_jsonld_shipping_to_CH",
+                    "checked_at": checked, "price_evidence": "live_merchant_structured_product_exact_price",
+                    "delivery_evidence": "live_merchant_structured_shipping_to_CH",
                     "affiliate_evidence": "official_awin_feed_publisher_and_merchant_match",
                     "rights_evidence": "original_typography_no_third_party_assets",
                     "visual_mode": "original_typography", "swiss_delivery": True
