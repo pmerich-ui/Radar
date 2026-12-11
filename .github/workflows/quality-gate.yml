@@ -17,6 +17,10 @@ on:
       - 'src/v10_queue.py'
       - 'tests/test_v10_queue.py'
       - 'src/product_campaign.py'
+      - 'src/verified_offer_catalog.py'
+      - 'src/merchant_evidence_builder.py'
+      - 'tests/test_verified_offer_catalog.py'
+      - 'tests/test_merchant_evidence_builder.py'
       - 'tests/test_product_campaign.py'
       - 'tests/test_merchant_redirects.py'
       - 'src/merchant_campaign_runner.py'
@@ -54,6 +58,8 @@ jobs:
           python -m pip install Pillow==11.3.0 cryptography
           python -m unittest discover -s tests -p 'test_product_campaign.py' -v
           python -m unittest discover -s tests -p 'test_merchant_redirects.py' -v
+          python -m unittest discover -s tests -p 'test_merchant_evidence_builder.py' -v
+          python -m unittest discover -s tests -p 'test_verified_offer_catalog.py' -v
       - name: Test persistent queue claims, leases and restore
         run: python -m unittest discover -s tests -p 'test_v10_queue.py' -v
       - name: Test Swiss promotion fallback without external calls
