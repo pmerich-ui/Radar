@@ -9,6 +9,7 @@ from urllib.error import HTTPError
 from urllib.robotparser import RobotFileParser
 from .awin_promotions import collect, NoRedirect, valid_url
 from .awin_offer_enrichment import enrich
+from .awin_priority import rank_offers
 import csv
 from .merchant_product_data import extract
 from .product_campaign import produce
@@ -81,7 +82,7 @@ def main(offers_snapshot=None):
     discovered_products = 0
     verified_link_matches = 0
     seen = set()
-    for offer in sorted(offers, key=lambda o: state.get(hashlib.sha256(o.get("url","").encode()).hexdigest(),0)):
+    for offer in rank_offers(offers, state, root / "awin-merchant-priority.json"):
         url = offer.get("url","")
         host = urlsplit(url).hostname
         key = hashlib.sha256(url.encode()).hexdigest()
