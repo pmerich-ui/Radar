@@ -87,6 +87,7 @@ class AwinLedgerTests(unittest.TestCase):
                                   "&ued=https%3A%2F%2Fai-eyewear.ch%2Feven-g2-kaufen%2F")}]))
             item = row("actual-awin-fixture", advertiser="132251", status="approved")
             item["clickRef"] = reference(offer_id, "dy3ko4nveu0o")
+            item["type"] = "Sale"
             status = run(path, SECRET, "3142204", NOW,
                          reader=lambda *args: [item],
                          attribution_catalog=catalogue)
