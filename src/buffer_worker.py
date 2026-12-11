@@ -113,7 +113,7 @@ def persist(root, marker, status, digest, delivery=None):
         budget_path.parent.mkdir(parents=True, exist_ok=True)
         if not budget_path.resolve().is_relative_to(root):
             raise ValueError("INVALID_BUDGET_PATH")
-        budget_path.write_text(json.dumps({"version": 1, "claims": active})+"\\n", encoding="utf-8")
+        budget_path.write_text(json.dumps({"version": 1, "claims": active})+"\n", encoding="utf-8")
     record = {"sha256":digest,"status":status}
     if delivery and status == "SCHEDULED":
         for key in ("post_id", "asset_id", "due_at"):
