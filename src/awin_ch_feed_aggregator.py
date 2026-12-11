@@ -36,7 +36,7 @@ def key_from_working_feed_url(value):
     path = parts.path.split("/")
     # Awin legacy product links place the datafeed key immediately after
     # /datafeed/download/apikey/{key}; never accept arbitrary hosts or fields.
-    for index in range(len(path) - 4):
+    for index in range(len(path) - 3):
         if path[index:index + 3] == ["datafeed", "download", "apikey"]:
             candidate = unquote(path[index + 3])
             if candidate and len(candidate) <= 500 and "/" not in candidate:
