@@ -177,6 +177,13 @@ def run(state_path: Path, token: str, publisher: str, now: datetime,
                 raise ValueError("UNEXPECTED_TRANSACTION_RESPONSE")
             rows.extend(result)
         outcome = apply_transactions(db, rows, now.astimezone(timezone.utc).isoformat())
+        # Counts are safe to disclose; transaction IDs, values and individual
+        # merchant information remain encrypted and are never logged.
+        observed_180d = len({str(row["id"]) for row in rows})
+        ledger_transactions = db.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
+        approved_chf = db.execute(
+            "SELECT COUNT(*) FROM transactions WHERE commission_status='approved' "
+            "AND commission_currency='CHF'").fetchone()[0]
         encrypted = seal(db, key)
         priorities = merchant_priority(db)
     finally:
@@ -195,7 +202,12 @@ def run(state_path: Path, token: str, publisher: str, now: datetime,
             os.chmod(priority_path, 0o600)
     finally:
         temporary.unlink(missing_ok=True)
-    return {**outcome, "priority_merchants": len(priorities)}
+    return {**outcome, "priority_merchants": len(priorities),
+            "transactions_observed_180d": observed_180d,
+            "ledger_total_transactions": ledger_transactions,
+            "approved_chf_transactions": approved_chf,
+            "sale_evidence_status": ("AWIN_RECORDED_TRANSACTIONS" if observed_180d
+                                     else "NO_AWIN_TRANSACTIONS_OBSERVED_180D")}
 
 
 def main() -> int:
