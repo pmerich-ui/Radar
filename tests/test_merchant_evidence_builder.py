@@ -70,6 +70,58 @@ class EvidenceBuilderTests(unittest.TestCase):
         self.assertFalse(proofs)
         self.assertEqual(counts["blocked_reasons"]["NO_STRUCTURED_CHF_IN_STOCK_OFFER"], 1)
 
+    def test_verified_download_timestamp_supersedes_missing_merchant_date(self):
+        self.row["last_updated"] = ""
+        self.row["feed_retrieved_at"] = "2026-12-11T09:55:00+00:00"
+        self.write()
+        with patch("src.merchant_evidence_builder.time.sleep"):
+            counts, proofs = collect(self.feed, now=NOW, reader=self.reader)
+        self.assertEqual(counts["eligible"], 1)
+        self.assertEqual(len(proofs), 1)
+
+    def test_missing_all_freshness_stamps_rejected(self):
+        self.row["last_updated"] = ""
+        self.write()
+        with patch("src.merchant_evidence_builder.time.sleep"):
+            counts, proofs = collect(self.feed, now=NOW, reader=self.reader)
+        self.assertFalse(proofs)
+        self.assertEqual(counts["blocked_reasons"]["INVALID_FEED_TIMESTAMP"], 1)
+
+    def test_rendered_page_fallback_can_supply_missing_jsonld(self):
+        class Rendered:
+            def enabled(self):
+                return True
+            def __call__(self, url, hosts, allowed):
+                assert allowed(url)
+                return self_page
+        self_page = '<script type="application/ld+json">' + json.dumps(self.document) + '</script>'
+        def direct(url, hosts, allowed_path=None):
+            if url.endswith("/robots.txt"):
+                return "User-agent: *\\nAllow: /"
+            return "<html>no structured product data in static response</html>"
+        with patch("src.merchant_evidence_builder.time.sleep"):
+            counts, proofs = collect(self.feed, now=NOW, reader=direct, fallback=Rendered())
+        self.assertEqual(counts["eligible"], 1)
+        self.assertEqual(counts["firecrawl_approved"], 1)
+        self.assertEqual(len(proofs), 1)
+
+    def test_rendered_html_does_not_override_bad_price(self):
+        class Rendered:
+            def enabled(self):
+                return True
+            def __call__(self, url, hosts, allowed):
+                return '<script type="application/ld+json">' + json.dumps(self_page) + '</script>'
+        self_page = json.loads(json.dumps(self.document))
+        self_page["offers"]["price"] = "20.90"
+        def direct(url, hosts, allowed_path=None):
+            if url.endswith("/robots.txt"):
+                return "User-agent: *\\nAllow: /"
+            return "<html>no structured offer</html>"
+        with patch("src.merchant_evidence_builder.time.sleep"):
+            counts, proofs = collect(self.feed, now=NOW, reader=direct, fallback=Rendered())
+        self.assertFalse(proofs)
+        self.assertEqual(counts["blocked_reasons"]["LIVE_PRICE_MISMATCH"], 1)
+
     def test_wrong_merchant_price_blocks(self):
         self.document["offers"]["price"] = "21.90"
         with patch("src.merchant_evidence_builder.time.sleep"):
