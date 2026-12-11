@@ -73,7 +73,7 @@ def stage(video, receipt, checkout, qa=inspect, git_call=git):
     if old_asset is not None and old_asset.name != ready_name:
         old_asset.unlink()
     (ready / ready_name).write_bytes(data)
-    (ready / "receipt.json").write_text(json.dumps(public,ensure_ascii=False)+"\\n",encoding="utf-8")
+    (ready / "receipt.json").write_text(json.dumps(public,ensure_ascii=False)+"\n",encoding="utf-8")
     git_call(root,"add","-A","--","ready")
     git_call(root,"-c","user.name=DealRadar production","-c","user.email=41898282+github-actions[bot]@users.noreply.github.com","commit","-m","Stage verified media "+digest[:12])
     git_call(root,"push","origin","HEAD:refs/heads/dealradar-media")
