@@ -21,7 +21,9 @@ def assess(release, catalog, awin, *, now=None):
               "current_offer_verified": False,
               "awin_sales_observed": False,
               "awin_approved_chf_commissions_observed": False,
-              "campaign_sale_attribution_verified": False}
+              "campaign_sale_attribution_verified": False,
+              "channel_link_sale_attribution_verified": False,
+              "channel_link_approved_commission_verified": False}
     if not isinstance(release, dict) or release.get("version") != 1:
         return output
     if not isinstance(catalog, list) or not isinstance(awin, dict):
@@ -91,10 +93,24 @@ def assess(release, catalog, awin, *, now=None):
             return output
         output["awin_sales_observed"] = seen > 0
         output["awin_approved_chf_commissions_observed"] = approved > 0
+        attributed = awin.get("attributed_chf_transactions", 0)
+        attributed_approved = awin.get("attributed_approved_chf_transactions", 0)
+        by_offer = awin.get("offer_attributed_chf_transactions", {})
+        approved_by_offer = awin.get("offer_attributed_approved_chf_transactions", {})
+        offer_seen = by_offer.get(product_id, 0) if isinstance(by_offer, dict) else None
+        offer_approved = approved_by_offer.get(product_id, 0) if isinstance(approved_by_offer, dict) else None
+        if (type(attributed) is int and type(attributed_approved) is int
+                and type(offer_seen) is int and type(offer_approved) is int
+                and 0 <= offer_approved <= offer_seen <= attributed <= seen
+                and offer_approved <= attributed_approved <= approved):
+            output["channel_link_sale_attribution_verified"] = offer_seen > 0
+            output["channel_link_approved_commission_verified"] = offer_approved > 0
         if approved:
-            # A registered Awin commission alone does not prove which post
-            # generated it, so campaign attribution remains false.
-            output["status"] = "AWIN_APPROVED_CHF_COMMISSIONS_ATTRIBUTION_UNPROVEN"
+            # Awing clickRef proves an attributed landing-link transaction,
+            # not which exact individual TikTok video caused it.
+            output["status"] = ("AWIN_APPROVED_CHF_CHANNEL_LINK_ATTRIBUTED_POST_UNPROVEN"
+                                if output["channel_link_approved_commission_verified"]
+                                else "AWIN_APPROVED_CHF_COMMISSIONS_ATTRIBUTION_UNPROVEN")
         elif seen:
             output["status"] = "AWIN_TRANSACTIONS_RECORDED_APPROVAL_PENDING"
         return output

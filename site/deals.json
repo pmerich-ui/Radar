@@ -10,9 +10,14 @@
       "url": "https://www.awin1.com/cread.php?awinmid=132251&awinaffid=3142204&ued=https%3A%2F%2Fai-eyewear.ch%2Feven-g2-kaufen%2F&platform=pl",
       "status": "verified",
       "affiliate": true,
-      "price_chf": 699.0,
+      "price_chf": 699,
       "verified_at": "2026-12-11T14:50:42.313651+00:00",
-      "valid_until": "2026-12-11T20:49:58.100954+00:00"
+      "valid_until": "2026-12-11T20:49:58.100954+00:00",
+      "evidence_url": "https://ai-eyewear.ch/even-g2-kaufen/",
+      "channel_links": {
+        "dy3ko4nveu0o": "https://www.awin1.com/cread.php?awinmid=132251&awinaffid=3142204&ued=https%3A%2F%2Fai-eyewear.ch%2Feven-g2-kaufen%2F&platform=pl&clickref=dr_p_4fb77f63488af6719c948815",
+        "erco227": "https://www.awin1.com/cread.php?awinmid=132251&awinaffid=3142204&ued=https%3A%2F%2Fai-eyewear.ch%2Feven-g2-kaufen%2F&platform=pl&clickref=dr_s_4fb77f63488af6719c948815"
+      }
     }
   ]
 }
