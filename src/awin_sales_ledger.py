@@ -214,6 +214,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--state", required=True)
     parser.add_argument("--priority-out")
+    parser.add_argument("--summary-out")
     args = parser.parse_args()
     try:
         result = run(
@@ -223,6 +224,13 @@ def main() -> int:
             Path(args.priority_out) if args.priority_out else None,
             key_secret=os.getenv("AWIN_LEDGER_KEY") or None,
         )
+        public_aggregate = {"status": "AWIN_LEDGER_ENCRYPTED_SAVED",
+                            "transactions_observed_180d": result["transactions_observed_180d"],
+                            "approved_chf_transactions": result["approved_chf_transactions"]}
+        if args.summary_out:
+            destination = Path(args.summary_out)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_text(json.dumps(public_aggregate) + "\n", encoding="utf-8")
         print(json.dumps({"status": "AWIN_LEDGER_ENCRYPTED_SAVED", **result}))
         return 0
     except Exception as exc:
