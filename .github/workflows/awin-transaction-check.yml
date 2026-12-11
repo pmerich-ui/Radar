@@ -6,6 +6,9 @@ on:
       - '.github/workflows/awin-transaction-check.yml'
       - 'src/awin_transaction_report.py'
       - 'src/awin_sales_ledger.py'
+      - 'src/production_acceptance.py'
+      - 'tests/test_production_acceptance.py'
+      - 'docs/production-evidence.json'
       - 'src/awin_priority.py'
       - 'tests/test_awin_transaction_report.py'
       - 'tests/test_awin_sales_ledger.py'
@@ -64,13 +67,23 @@ jobs:
           AWIN_API_TOKEN: ${{ secrets.AWIN_API_TOKEN }}
           AWIN_PUBLISHER_ID: '3142204'
           AWIN_LEDGER_KEY: ${{ secrets.AWIN_LEDGER_KEY }}
-        run: python -m src.awin_sales_ledger --state media-worktree/state/awin-ledger.enc
+        run: |
+          python -m src.awin_sales_ledger \
+            --state media-worktree/state/awin-ledger.enc \
+            --summary-out "$RUNNER_TEMP/awin-ledger-summary.json"
+      - name: Update truthful affiliate distribution versus sales acceptance
+        run: |
+          python -m src.production_acceptance \
+            --release docs/production-evidence.json \
+            --catalog docs/offers.json \
+            --awin-summary "$RUNNER_TEMP/awin-ledger-summary.json" \
+            --output media-worktree/state/production-acceptance.json
       - name: Persist only encrypted ledger on media branch
         run: |
           cd media-worktree
           git config user.name 'dealradar-agent-bot'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- state/awin-ledger.enc
+          git add -- state/awin-ledger.enc state/production-acceptance.json
           if ! git diff --cached --quiet; then
             git commit -m 'Persist encrypted Awin commission history'
             git push origin HEAD:dealradar-media
