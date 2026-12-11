@@ -1,0 +1,121 @@
+"""Independent live merchant JSON-LD and current Awin feed evidence builder.
+
+Only emits private runner-local evidence for products with matching live CHF price,
+in-stock flag, documented shipping destination CH, and exact Awin publisher link.
+Original typography uses no merchant image, so no third-party image rights inferred.
+"""
+from __future__ import annotations
+import argparse
+import csv
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal, InvalidOperation
+import json
+from pathlib import Path
+import time
+from urllib.parse import parse_qs, urlsplit
+from urllib.robotparser import RobotFileParser
+
+from .awin_promotions import valid_url
+from .merchant_campaign_runner import read
+from .merchant_product_data import extract
+
+PUBLISHER = "3142204"
+
+
+def _fresh(value, now):
+    timestamp = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    return timestamp.tzinfo is not None and timedelta(0) <= now - timestamp <= timedelta(hours=6)
+
+
+def _affiliate_from_feed(row):
+    url = row.get("aw_deep_link", "")
+    if not valid_url(url, affiliate=True):
+        return False
+    p = urlsplit(url)
+    if p.hostname not in {"www.awin1.com", "awin1.com"}:
+        return False
+    params = parse_qs(p.query)
+    return params.get("a") == [PUBLISHER] and params.get("m") == [str(row.get("merchant_id"))]
+
+
+def collect(feed, *, now=None, reader=read, limit=50):
+    """Use a bounded number of current merchant pages, never feed metadata alone."""
+    if not 1 <= limit <= 50:
+        raise ValueError("INVALID_LIMIT")
+    now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    found, counters, robots = {}, {"checked": 0, "eligible": 0, "blocked": 0}, {}
+    with Path(feed).open("r", encoding="utf-8-sig", newline="") as stream:
+        rows = csv.DictReader(stream)
+        for row in rows:
+            if counters["checked"] >= limit:
+                break
+            if row.get("currency") != "CHF" or row.get("in_stock", "").lower() not in {"1", "true", "yes"}:
+                continue
+            counters["checked"] += 1
+            key = str(row.get("merchant_id", "")) + ":" + str(row.get("aw_product_id", ""))
+            url = row.get("merchant_deep_link", "")
+            parsed = urlsplit(url)
+            if (not parsed.hostname or not valid_url(url) or not _affiliate_from_feed(row)
+                    or not row.get("aw_product_id") or not row.get("merchant_id")):
+                counters["blocked"] += 1
+                continue
+            try:
+                if not _fresh(row.get("last_updated"), now):
+                    raise ValueError("STALE_FEED")
+                feed_price = Decimal(row["search_price"])
+                if not feed_price.is_finite() or feed_price <= 0:
+                    raise ValueError("INVALID_FEED_PRICE")
+                host = parsed.hostname
+                if host not in robots:
+                    rules = RobotFileParser()
+                    rules.parse(reader("https://" + host + "/robots.txt", {host}).splitlines())
+                    robots[host] = rules
+                rules = robots[host]
+                if not rules.can_fetch("DealRadarProductResearch", url):
+                    raise ValueError("ROBOTS_DISALLOWED")
+                products = extract(reader(url, {host}, lambda u: rules.can_fetch("DealRadarProductResearch", u)), url)
+                exact = [p for p in products if p.get("price") is not None
+                         and Decimal(str(p["price"])) == feed_price
+                         and p.get("swiss_delivery_hint") is True and p.get("in_stock") is True]
+                if len(exact) != 1 or key in found:
+                    raise ValueError("NO_UNIQUE_LIVE_CH_OFFER")
+                checked = now.isoformat()
+                found[key] = {
+                    "merchant_id": row["merchant_id"], "aw_product_id": row["aw_product_id"],
+                    "price": str(feed_price), "product_url": url,
+                    "affiliate_url": row["aw_deep_link"], "image_url": row.get("merchant_image_url", ""),
+                    "checked_at": checked, "price_evidence": "live_merchant_jsonld_exact_price",
+                    "delivery_evidence": "live_merchant_jsonld_shipping_to_CH",
+                    "affiliate_evidence": "official_awin_feed_publisher_and_merchant_match",
+                    "rights_evidence": "original_typography_no_third_party_assets",
+                    "visual_mode": "original_typography", "swiss_delivery": True
+                }
+                counters["eligible"] += 1
+            except (ValueError, OSError, KeyError, InvalidOperation, TypeError):
+                counters["blocked"] += 1
+            if counters["checked"] < limit:
+                time.sleep(0.5)
+    return counters, found
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--feed", required=True)
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args()
+    try:
+        counters, proofs = collect(args.feed)
+        output = Path(args.out)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        # The complete content is private and only used within the current runner.
+        output.write_text(json.dumps(proofs), encoding="utf-8")
+        output.chmod(0o600)
+        print(json.dumps({"status": "EVIDENCE_COLLECTED", **counters}))
+        return 0
+    except Exception as exc:
+        print(json.dumps({"status": "EVIDENCE_COLLECTION_BLOCKED", "error_type": type(exc).__name__}))
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
