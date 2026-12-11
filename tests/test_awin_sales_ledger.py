@@ -52,6 +52,28 @@ class AwinLedgerTests(unittest.TestCase):
         self.assertEqual(merchant_priority(db), [{"advertiser_id": "42", "approved_sales": 1}])
         db.close()
 
+    def test_live_sale_proof_reports_only_aggregated_real_api_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.enc"
+            empty = run(path, SECRET, "3142204", NOW, reader=lambda *args: [])
+            self.assertEqual(empty["transactions_observed_180d"], 0)
+            self.assertEqual(empty["approved_chf_transactions"], 0)
+            self.assertEqual(empty["sale_evidence_status"],
+                             "NO_AWIN_TRANSACTIONS_OBSERVED_180D")
+            sample = [row("real-only-in-fixture", status="approved", amount="2.50")]
+            result = run(path, SECRET, "3142204", NOW,
+                         reader=lambda *args: sample)
+            self.assertEqual(result["transactions_observed_180d"], 1)
+            self.assertEqual(result["ledger_total_transactions"], 1)
+            self.assertEqual(result["approved_chf_transactions"], 1)
+            self.assertEqual(result["sale_evidence_status"],
+                             "AWIN_RECORDED_TRANSACTIONS")
+            self.assertNotIn(b"real-only-in-fixture", path.read_bytes())
+            replay = run(path, SECRET, "3142204", NOW,
+                         reader=lambda *args: sample)
+            self.assertEqual(replay["new"], 0)
+            self.assertEqual(replay["unchanged"], 1)
+
     def test_fetch_failure_keeps_previous_ciphertext(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "ledger.enc"
