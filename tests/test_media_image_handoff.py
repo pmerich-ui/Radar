@@ -62,6 +62,23 @@ class ImageHandoffTests(unittest.TestCase):
         self.assertFalse((ready / "video.mp4").exists())
         self.assertTrue((ready / "image.png").exists())
 
+    def test_semantic_lock_blocks_reposts_even_when_media_changes(self):
+        self.evidence["content_key"] = "f" * 64
+        self.receipt.write_text(json.dumps(self.evidence))
+        self.assertEqual(stage(self.asset, self.receipt, self.checkout, git_call=self.git), "STAGED")
+        lock = self.checkout / "content-locks" / ("f" * 64 + ".json")
+        self.assertTrue(lock.is_file())
+        self.assertEqual(json.loads(lock.read_text())["content_key"], "f" * 64)
+        alternate = self.root / "new.png"
+        im = Image.new("RGB", (1080, 1920), "#432f10")
+        ImageDraw.Draw(im).rectangle((120, 350, 950, 1300), fill="#8cf49f")
+        im.save(alternate)
+        self.evidence["sha256"] = hashlib.sha256(alternate.read_bytes()).hexdigest()
+        self.receipt.write_text(json.dumps(self.evidence))
+        self.assertEqual(stage(alternate, self.receipt, self.checkout, git_call=self.git),
+                         "DUPLICATE_PREVENTED")
+        self.assertEqual(sum(a[0] == "push" for a in self.calls), 1)
+
     def test_affiliate_gate_still_blocks(self):
         self.evidence["affiliate_verified"] = False
         self.receipt.write_text(json.dumps(self.evidence))
