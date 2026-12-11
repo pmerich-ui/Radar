@@ -1,4 +1,5 @@
 import csv, gzip, io, os, time, tempfile, sqlite3, hashlib
+from datetime import datetime, timezone
 from pathlib import Path
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
@@ -30,7 +31,7 @@ def run(url):
                     raise ValueError("INVALID_FEED_SCHEMA")
                 count = scanned = 0
                 with target.with_suffix(".tmp").open("w",encoding="utf-8",newline="") as out:
-                    writer = csv.DictWriter(out,fieldnames=reader.fieldnames)
+                    writer = csv.DictWriter(out,fieldnames=[*(f for f in reader.fieldnames if f != "feed_retrieved_at"), "feed_retrieved_at"])
                     writer.writeheader()
                     for row in reader:
                         scanned += 1
@@ -40,6 +41,7 @@ def run(url):
                             price = Decimal(row.get("search_price",""))
                             if not price.is_finite() or price <= 0: continue
                         except (InvalidOperation,TypeError): continue
+                        row["feed_retrieved_at"] = datetime.now(timezone.utc).isoformat()
                         writer.writerow(row)
                         count += 1
                 target.with_suffix(".tmp").replace(target)
