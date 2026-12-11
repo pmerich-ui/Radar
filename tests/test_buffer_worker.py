@@ -52,6 +52,18 @@ class WorkerTest(unittest.TestCase):
             self.assertEqual(run(self.root),"EXISTING_DELIVERY_LOCK_RECONCILE_ONLY")
             delivery.assert_not_called()
 
+    def test_expired_locked_media_never_republishes(self):
+        digest=self.ready()
+        receipt=self.root/"ready/receipt.json"
+        data=json.loads(receipt.read_text())
+        data["approved_at"]="2000-01-01T00:00:00+00:00"
+        receipt.write_text(json.dumps(data))
+        (self.root/"delivery-locks").mkdir()
+        (self.root/"delivery-locks"/(digest+".json")).write_text("{}")
+        with patch("src.buffer_worker.deliver") as delivery:
+            self.assertEqual(run(self.root),"EXISTING_DELIVERY_LOCK_RECONCILE_ONLY")
+            delivery.assert_not_called()
+
     def test_lock_push_failure_stops_delivery(self):
         self.ready()
         with patch("src.buffer_worker.persist",side_effect=RuntimeError("push refused")),patch("src.buffer_worker.deliver") as delivery:
