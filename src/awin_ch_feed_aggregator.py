@@ -53,13 +53,35 @@ def retrieve_feed_list(key, *, opener=None):
         raise ValueError("AWIN_DATAFEED_KEY_MISSING")
     if opener is None:
         opener = build_opener(HTTPSHandler(), NoRedirect()).open
-    endpoint = ("https://ui.awin.com/productdata-darwin-download/publisher/3142204/"
-                + quote(key.strip(), safe="") + "/1/feedList")
-    with opener(Request(endpoint, method="GET"), timeout=30) as response:
-        raw = response.read(MAX_LIST_BYTES + 1)
-    if len(raw) > MAX_LIST_BYTES:
-        raise ValueError("AWIN_FEED_LIST_SIZE_LIMIT")
-    return list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
+    safe_key = quote(key.strip(), safe="")
+    # Awin documents both the new feedList path and a legacy productdata
+    # endpoint. Try the documented legacy host if the UI host rejects access.
+    endpoints = (
+        "https://ui.awin.com/productdata-darwin-download/publisher/3142204/"
+        + safe_key + "/1/feedList",
+        "https://productdata.awin.com/datafeed/list/apikey/" + safe_key,
+    )
+    from urllib.error import HTTPError
+    last_error = None
+    for endpoint in endpoints:
+        try:
+            with opener(Request(endpoint, method="GET"), timeout=30) as response:
+                raw = response.read(MAX_LIST_BYTES + 1)
+            if len(raw) > MAX_LIST_BYTES:
+                raise ValueError("AWIN_FEED_LIST_SIZE_LIMIT")
+            rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
+            fields = set(rows[0]) if rows else set()
+            if not {"URL", "Primary Region", "Membership Status", "Datafeed Format"}.issubset(fields):
+                raise ValueError("AWIN_FEED_LIST_SCHEMA_UNSUPPORTED")
+            return rows
+        except HTTPError as exc:
+            last_error = exc
+            # Do not forward keys or error response bodies into logs.
+            if exc.code not in (400, 401, 403, 404, 405, 406, 500, 502, 503):
+                raise
+    if last_error is not None:
+        raise last_error
+    raise ValueError("AWIN_FEED_LIST_UNAVAILABLE")
 
 
 def enrich(*, key=None, existing_url=None, fetch_list=retrieve_feed_list,
@@ -71,7 +93,9 @@ def enrich(*, key=None, existing_url=None, fetch_list=retrieve_feed_list,
     try:
         feeds = select_ch_feeds(fetch_list(key), existing_url)
     except Exception as exc:
+        # Do not leak secret-bearing endpoint URLs from HTTPError.
         return {"status": "AWIN_FEED_LIST_UNAVAILABLE", "error_type": type(exc).__name__,
+                **({"http_code": exc.code} if hasattr(exc, "code") else {}),
                 "attempted": 0, "succeeded": 0}
     passed = 0
     failures = {}
