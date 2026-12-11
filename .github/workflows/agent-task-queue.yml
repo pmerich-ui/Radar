@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/agent-task-queue.yml'
       - 'src/merchant_campaign_runner.py'
+      - 'src/awin_priority.py'
+      - 'src/awin_sales_ledger.py'
   workflow_dispatch:
     inputs:
       agent:
@@ -207,6 +209,12 @@ jobs:
           (Path(os.environ["RUNNER_TEMP"])/"merchant-progress.json").write_text(json.dumps(state))
           print("MERCHANT_STATE_RESTORED="+str(len(state)))
           PY
+      - name: Load encrypted Awin merchant priorities privately
+        continue-on-error: true
+        env:
+          AWIN_API_TOKEN: ${{ secrets.AWIN_API_TOKEN }}
+          AWIN_LEDGER_KEY: ${{ secrets.AWIN_LEDGER_KEY }}
+        run: python -m src.awin_priority --state media-worktree/state/awin-ledger.enc --out "$RUNNER_TEMP/awin-merchant-priority.json"
       - name: Retrieve authorized merchant product pages and render evidenced campaigns
         continue-on-error: true
         env:
