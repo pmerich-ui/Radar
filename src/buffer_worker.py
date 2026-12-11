@@ -98,15 +98,15 @@ def run(root):
     evidence = json.loads(receipt.read_text(encoding="utf-8"))
     if evidence.get("sha256") != digest or evidence.get("channel_handle") != TARGET:
         return "MEDIA_HASH_MISMATCH"
+    marker = root/"delivery-locks"/(digest+".json")
+    if marker.exists():
+        return "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY"
     try:
         approved = datetime.fromisoformat(evidence.get("approved_at", "").replace("Z", "+00:00"))
         if approved.tzinfo is None or not timedelta(0) <= datetime.now(timezone.utc)-approved <= timedelta(hours=24):
             return "STALE_APPROVAL"
     except (ValueError,TypeError):
         return "APPROVAL_TIMESTAMP_REQUIRED"
-    marker = root/"delivery-locks"/(digest+".json")
-    if marker.exists():
-        return "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY"
     cooldown = root/"state/tiktok-cooldown.json"
     if cooldown.exists():
         try:
