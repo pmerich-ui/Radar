@@ -134,6 +134,21 @@ class SchemaVariantTests(unittest.TestCase):
         self.assertEqual(len(items), 1)
         self.assertFalse(items[0]["swiss_delivery_hint"])
 
+    def test_tracking_only_query_is_not_a_distinct_product(self):
+        p = product()
+        p["mainEntityOfPage"] = {"@id": URL}
+        self.assertEqual(len(extract(markup(p), URL + "?utm_source=awin&gclid=abc")), 1)
+
+    def test_variant_query_never_disappears_as_tracking(self):
+        p = product()
+        self.assertEqual(extract(markup(p), URL + "?variant=2&utm_source=awin"), [])
+        p["mainEntityOfPage"] = {"@id": URL + "?variant=1"}
+        self.assertEqual(extract(markup(p), URL + "?variant=2"), [])
+
+    def test_unrecognised_query_remains_part_of_exact_identity(self):
+        p = product()
+        self.assertEqual(extract(markup(p), URL + "?ref=other"), [])
+
     def test_out_of_stock_rejected(self):
         p = product()
         p["offers"]["availability"] = "https://schema.org/OutOfStock"

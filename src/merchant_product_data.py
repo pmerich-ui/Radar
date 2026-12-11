@@ -6,7 +6,7 @@ as independent merchant price, inventory, or Swiss-shipping confirmation.
 from html.parser import HTMLParser
 from decimal import Decimal, InvalidOperation
 import json
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin, urlsplit, parse_qsl
 
 
 def types(value):
@@ -27,12 +27,23 @@ def countries(value):
     return set()
 
 
+_TRACKING_QUERY_KEYS = frozenset({
+    "gclid", "fbclid", "gbraid", "wbraid", "mc_cid", "mc_eid", "awc",
+})
+
+
+def _semantic_query(query):
+    """Ignore only known advertising click parameters, not SKU/variant selectors."""
+    return sorted((k, v) for k, v in parse_qsl(query, keep_blank_values=True)
+                  if not (k.lower().startswith("utm_") or k.lower() in _TRACKING_QUERY_KEYS))
+
+
 def same_product(value, target):
     if not isinstance(value, str) or not value:
         return False
     a, b = urlsplit(urljoin(target, value)), urlsplit(target)
-    return (a.scheme, a.netloc, a.path.rstrip("/"), a.query) == (
-        b.scheme, b.netloc, b.path.rstrip("/"), b.query)
+    return (a.scheme, a.netloc, a.path.rstrip("/"), _semantic_query(a.query)) == (
+        b.scheme, b.netloc, b.path.rstrip("/"), _semantic_query(b.query))
 
 
 class StructuredData(HTMLParser):

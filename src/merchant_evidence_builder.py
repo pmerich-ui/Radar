@@ -67,6 +67,7 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
     fallback_errors = Counter()
     fallback_attempts = 0
     fallback_successes = 0
+    diagnostics = Counter()
     with Path(feed).open("r", encoding="utf-8-sig", newline="") as stream:
         rows = csv.DictReader(stream)
         for row in rows:
@@ -97,7 +98,17 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
                 if not rules.can_fetch("DealRadarProductResearch", url):
                     raise ValueError("ROBOTS_DISALLOWED")
                 allowed = lambda u: rules.can_fetch("DealRadarProductResearch", u)
-                products = extract(reader(url, {host}, allowed), url)
+                html = reader(url, {host}, allowed)
+                diagnostics["direct_merchant_pages_read"] += 1
+                if "application/ld+json" in html.lower():
+                    diagnostics["pages_with_jsonld"] += 1
+                else:
+                    diagnostics["pages_without_jsonld"] += 1
+                products = extract(html, url)
+                if products:
+                    diagnostics["pages_with_exact_chf_instock_structured_offer"] += 1
+                elif "application/ld+json" in html.lower():
+                    diagnostics["jsonld_present_but_no_exact_chf_instock_product"] += 1
                 def matching(items):
                     return [p for p in items if p.get("price") is not None
                             and Decimal(str(p["price"])) == feed_price
@@ -151,6 +162,7 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
     counters["firecrawl_attempts"] = fallback_attempts
     counters["firecrawl_approved"] = fallback_successes
     counters["firecrawl_failures"] = dict(fallback_errors)
+    counters["merchant_evidence_diagnostics"] = dict(diagnostics)
     return counters, found
 
 
