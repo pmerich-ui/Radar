@@ -87,7 +87,7 @@ def stage(video, receipt, checkout, qa=inspect, git_call=git):
     (ready / "receipt.json").write_text(json.dumps(public,ensure_ascii=False)+"\n",encoding="utf-8")
     if content_marker is not None:
         content_marker.parent.mkdir(parents=True, exist_ok=True)
-        content_marker.write_text(json.dumps({"sha256": digest, "content_key": content_key})+"\\n", encoding="utf-8")
+        content_marker.write_text(json.dumps({"sha256": digest, "content_key": content_key})+"\n", encoding="utf-8")
         git_call(root,"add","-A","--","ready",str(content_marker.relative_to(root)))
     else:
         git_call(root,"add","-A","--","ready")
