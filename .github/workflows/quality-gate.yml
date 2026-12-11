@@ -23,6 +23,8 @@ on:
       - 'src/verified_offer_catalog.py'
       - 'src/merchant_evidence_builder.py'
       - 'src/merchant_product_data.py'
+      - 'src/merchant_microdata.py'
+      - 'tests/test_merchant_microdata.py'
       - 'tests/test_merchant_product_strict.py'
       - 'tests/test_merchant_schema_variants.py'
       - 'tests/test_affiliate_worker_configuration.py'
@@ -83,6 +85,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_merchant_evidence_builder.py' -v
           python -m unittest discover -s tests -p 'test_merchant_product_strict.py' -v
           python -m unittest discover -s tests -p 'test_merchant_schema_variants.py' -v
+          python -m unittest discover -s tests -p 'test_merchant_microdata.py' -v
           python -m unittest discover -s tests -p 'test_affiliate_worker_configuration.py' -v
           python -m unittest discover -s tests -p 'test_firecrawl_merchant.py' -v
           python -m unittest discover -s tests -p 'test_verified_offer_catalog.py' -v
