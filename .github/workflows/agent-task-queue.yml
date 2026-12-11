@@ -7,6 +7,8 @@ on:
       - 'src/merchant_campaign_runner.py'
       - 'src/awin_priority.py'
       - 'src/awin_sales_ledger.py'
+      - 'src/publication_verifier.py'
+      - 'tests/test_publication_verifier.py'
   workflow_dispatch:
     inputs:
       agent:
@@ -50,6 +52,7 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_agent_queue.py' -v
           python -m unittest discover -s tests -p 'test_coo_dispatch.py' -v
+          python -m unittest discover -s tests -p 'test_publication_verifier.py' -v
       - name: Enqueue manually approved task
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -262,3 +265,9 @@ jobs:
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
         run: python -m src.buffer_worker media-worktree
+      - name: Audit Buffer status without claiming public TikTok publication
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+        run: python -m src.publication_verifier media-worktree
