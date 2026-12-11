@@ -97,7 +97,7 @@ class VerifiedMediaTests(unittest.TestCase):
             seen.append(json.loads(Path(receipt).read_text()))
             self.assertEqual(Path(path).suffix, ".mp4")
             return "STAGED"
-        with patch("src.verified_product_media.produce", side_effect=produce_video), \\
+        with patch("src.verified_product_media.produce", side_effect=produce_video), \
              patch("src.producer.music", side_effect=music):
             result = run(self.feed, self.proofs, self.output, self.checkout,
                          now=checked, stage_media=stage_video)
@@ -111,7 +111,7 @@ class VerifiedMediaTests(unittest.TestCase):
             Path(audio).write_bytes(b"music")
         with patch("src.verified_product_media.produce",
                    return_value={"video": "broken.mp4", "video_sha256": "a" * 64,
-                                 "technical_qa": {"status": "BLOCKED"}}), \\
+                                 "technical_qa": {"status": "BLOCKED"}}), \
              patch("src.producer.music", side_effect=fake_music):
             result = run(self.feed, self.proofs, self.output, self.checkout,
                          now=checked, stage_media=lambda *a: (_ for _ in ()).throw(AssertionError()))
