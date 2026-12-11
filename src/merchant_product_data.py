@@ -2,6 +2,24 @@
 from html.parser import HTMLParser
 from decimal import Decimal, InvalidOperation
 import json
+from urllib.parse import urljoin, urlsplit
+
+def types(value):
+    return {str(v).rsplit('/', 1)[-1] for v in (value if isinstance(value, list) else [value])}
+
+def countries(value):
+    if isinstance(value, list):
+        return set().union(*(countries(v) for v in value))
+    if isinstance(value, dict):
+        return countries(value.get('addressCountry', value.get('identifier', '')))
+    return {value.upper()} if isinstance(value, str) else set()
+
+def same_product(value, target):
+    if not isinstance(value, str) or not value:
+        return False
+    a, b = urlsplit(urljoin(target, value)), urlsplit(target)
+    return (a.scheme, a.netloc, a.path.rstrip('/'), a.query) == (b.scheme, b.netloc, b.path.rstrip('/'), b.query)
+
 
 class StructuredData(HTMLParser):
     def __init__(self):
@@ -39,15 +57,15 @@ def extract(html, product_url):
     for document in parser.documents:
         for product in nodes(document):
             kinds = product.get("@type", [])
-            if "Product" not in ([kinds] if isinstance(kinds, str) else kinds or []):
+            if "Product" not in types(kinds):
                 continue
-            if product.get("url") != product_url:
+            if not same_product(product.get("url"), product_url):
                 continue
             offers = product.get("offers", [])
             for offer in offers if isinstance(offers, list) else [offers]:
                 if not isinstance(offer, dict) or offer.get("priceCurrency") != "CHF":
                     continue
-                if offer.get("@type") != "Offer" or offer.get("availability") not in ("https://schema.org/InStock", "http://schema.org/InStock"):
+                if "Offer" not in types(offer.get("@type")) or offer.get("availability") not in ("https://schema.org/InStock", "http://schema.org/InStock", "InStock"):
                     continue
                 try:
                     price = Decimal(str(offer.get("price")))
@@ -57,7 +75,7 @@ def extract(html, product_url):
                     continue
                 shipping = offer.get("shippingDetails", [])
                 shipping = shipping if isinstance(shipping, list) else [shipping]
-                swiss = any(isinstance(s, dict) and isinstance(s.get("shippingDestination"), dict) and s["shippingDestination"].get("addressCountry") == "CH" for s in shipping)
+                swiss = any(isinstance(s, dict) and isinstance(s.get("shippingDestination"), dict) and "CH" in countries(s["shippingDestination"].get("addressCountry")) for s in shipping)
                 results.append({"title":product.get("name"), "price":str(price), "currency":"CHF",
                     "image":product.get("image"), "product_url":product_url,
                     "in_stock":True, "swiss_delivery_hint":swiss,
