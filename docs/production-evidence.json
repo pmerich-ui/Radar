@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "offer_id": "4fb77f63488af6719c948815",
+  "product": "Even G2 Smart Glasses",
+  "merchant": "AI Eyewear Schweiz",
+  "evidence_note": "Both published TikTok pages independently fetched by Firecrawl 2026-12-11, HTTP 200 and correct account/advertiser/CHF 699 headline. Provider Buffer also marked both posts sent. No Awin sales attributed.",
+  "posts": [
+    {
+      "channel": "dy3ko4nveu0o",
+      "buffer_post_id": "6b1c0a799c37ae59d605c165",
+      "public_url": "https://www.tiktok.com/@dy3ko4nveu0o/video/7718055346295622945",
+      "verification_source": "firecrawl_live_page_http200_handle_title"
+    },
+    {
+      "channel": "erco227",
+      "buffer_post_id": "6b1c0a87412261e9606086f4",
+      "public_url": "https://www.tiktok.com/@erco227/video/7718055401744387361",
+      "verification_source": "firecrawl_live_page_http200_handle_title"
+    }
+  ]
+}
