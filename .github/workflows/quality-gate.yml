@@ -22,6 +22,9 @@ on:
       - 'src/product_campaign.py'
       - 'src/verified_offer_catalog.py'
       - 'src/merchant_evidence_builder.py'
+      - 'src/production_acceptance.py'
+      - 'tests/test_production_acceptance.py'
+      - 'docs/production-evidence.json'
       - 'src/merchant_firstparty_ai_eyewear.py'
       - 'src/awin_curated_firstparty.py'
       - 'tests/test_awin_curated_firstparty.py'
@@ -90,6 +93,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_merchant_product_strict.py' -v
           python -m unittest discover -s tests -p 'test_merchant_schema_variants.py' -v
           python -m unittest discover -s tests -p 'test_merchant_microdata.py' -v
+          python -m unittest discover -s tests -p 'test_production_acceptance.py' -v
           python -m unittest discover -s tests -p 'test_merchant_firstparty_ai_eyewear.py' -v
           python -m unittest discover -s tests -p 'test_awin_curated_firstparty.py' -v
           python -m unittest discover -s tests -p 'test_affiliate_worker_configuration.py' -v
