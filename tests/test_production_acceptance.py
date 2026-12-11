@@ -70,12 +70,25 @@ class ProductionAcceptanceTests(unittest.TestCase):
     def test_actual_clickref_matched_approved_chf_sale_is_channel_attributed_only(self):
         result = assess(RELEASE, [OFFER], dict(
             LEDGER, transactions_observed_180d=1, approved_chf_transactions=1,
-            attributed_chf_transactions=1, attributed_approved_chf_transactions=1
+            attributed_chf_transactions=1, attributed_approved_chf_transactions=1,
+            offer_attributed_chf_transactions={OFFER["id"]:1},
+            offer_attributed_approved_chf_transactions={OFFER["id"]:1}
         ), now=NOW)
         self.assertEqual(result["status"], "AWIN_APPROVED_CHF_CHANNEL_LINK_ATTRIBUTED_POST_UNPROVEN")
         self.assertTrue(result["channel_link_sale_attribution_verified"])
         self.assertTrue(result["channel_link_approved_commission_verified"])
         self.assertFalse(result["campaign_sale_attribution_verified"])
+
+    def test_other_product_sale_cannot_claim_this_tiktok_campaign(self):
+        result = assess(RELEASE, [OFFER], dict(
+            LEDGER, transactions_observed_180d=1, approved_chf_transactions=1,
+            attributed_chf_transactions=1, attributed_approved_chf_transactions=1,
+            offer_attributed_chf_transactions={"f"*24:1},
+            offer_attributed_approved_chf_transactions={"f"*24:1}
+        ), now=NOW)
+        self.assertFalse(result["channel_link_sale_attribution_verified"])
+        self.assertFalse(result["channel_link_approved_commission_verified"])
+        self.assertEqual(result["status"], "AWIN_APPROVED_CHF_COMMISSIONS_ATTRIBUTION_UNPROVEN")
 
     def test_false_or_inconsistent_attribution_counts_are_ignored(self):
         result = assess(RELEASE, [OFFER], dict(
