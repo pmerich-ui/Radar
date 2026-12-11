@@ -7,6 +7,7 @@ Original typography uses no merchant image, so no third-party image rights infer
 from __future__ import annotations
 import argparse
 import csv
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import json
@@ -44,6 +45,7 @@ def collect(feed, *, now=None, reader=read, limit=50):
         raise ValueError("INVALID_LIMIT")
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     found, counters, robots = {}, {"checked": 0, "eligible": 0, "blocked": 0}, {}
+    reasons = Counter()
     with Path(feed).open("r", encoding="utf-8-sig", newline="") as stream:
         rows = csv.DictReader(stream)
         for row in rows:
@@ -58,6 +60,7 @@ def collect(feed, *, now=None, reader=read, limit=50):
             if (not parsed.hostname or not valid_url(url) or not _affiliate_from_feed(row)
                     or not row.get("aw_product_id") or not row.get("merchant_id")):
                 counters["blocked"] += 1
+                reasons["INVALID_URL_OR_AFFILIATE_ID"] += 1
                 continue
             try:
                 if not _fresh(row.get("last_updated"), now):
@@ -77,6 +80,12 @@ def collect(feed, *, now=None, reader=read, limit=50):
                 exact = [p for p in products if p.get("price") is not None
                          and Decimal(str(p["price"])) == feed_price
                          and p.get("swiss_delivery_hint") is True and p.get("in_stock") is True]
+                if not products:
+                    raise ValueError("NO_STRUCTURED_CHF_IN_STOCK_OFFER")
+                if not any(Decimal(str(p["price"])) == feed_price for p in products):
+                    raise ValueError("LIVE_PRICE_MISMATCH")
+                if not exact:
+                    raise ValueError("CH_DELIVERY_NOT_PROVEN")
                 if len(exact) != 1 or key in found:
                     raise ValueError("NO_UNIQUE_LIVE_CH_OFFER")
                 checked = now.isoformat()
@@ -91,10 +100,14 @@ def collect(feed, *, now=None, reader=read, limit=50):
                     "visual_mode": "original_typography", "swiss_delivery": True
                 }
                 counters["eligible"] += 1
-            except (ValueError, OSError, KeyError, InvalidOperation, TypeError):
+            except (ValueError, OSError, KeyError, InvalidOperation, TypeError) as exc:
                 counters["blocked"] += 1
+                allowed = {"STALE_FEED", "INVALID_FEED_PRICE", "ROBOTS_DISALLOWED", "NO_STRUCTURED_CHF_IN_STOCK_OFFER", "LIVE_PRICE_MISMATCH", "CH_DELIVERY_NOT_PROVEN", "NO_UNIQUE_LIVE_CH_OFFER", "HOST_NOT_AUTHORIZED"}
+                reason = str(exc) if isinstance(exc, ValueError) and str(exc) in allowed else type(exc).__name__
+                reasons[reason] += 1
             if counters["checked"] < limit:
                 time.sleep(0.5)
+    counters["blocked_reasons"] = dict(reasons)
     return counters, found
 
 
