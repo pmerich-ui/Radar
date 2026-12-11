@@ -18,6 +18,8 @@ on:
       - 'tests/test_v10_queue.py'
       - 'src/product_campaign.py'
       - 'tests/test_product_campaign.py'
+      - 'tests/test_merchant_redirects.py'
+      - 'src/merchant_campaign_runner.py'
       - 'src/video_qa_agent.py'
       - 'tests/test_video_qa_audio.py'
       - 'daily_report.py'
@@ -49,8 +51,9 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_video_qa_audio.py' -v
       - name: Test evidence-gated photo and video campaigns
         run: |
-          python -m pip install Pillow==11.3.0
+          python -m pip install Pillow==11.3.0 cryptography
           python -m unittest discover -s tests -p 'test_product_campaign.py' -v
+          python -m unittest discover -s tests -p 'test_merchant_redirects.py' -v
       - name: Test persistent queue claims, leases and restore
         run: python -m unittest discover -s tests -p 'test_v10_queue.py' -v
       - name: Test Swiss promotion fallback without external calls

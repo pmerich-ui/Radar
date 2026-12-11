@@ -14,24 +14,44 @@ import csv
 from .merchant_product_data import extract
 from .product_campaign import produce
 
-def read(url, hosts):
-    p = urlsplit(url)
-    if p.scheme != "https" or p.hostname not in hosts or p.username or p.password or p.port not in (None,443):
-        raise ValueError("HOST_NOT_AUTHORIZED")
-    addresses = socket.getaddrinfo(p.hostname, 443, type=socket.SOCK_STREAM)
-    if not addresses or any(not ipaddress.ip_address(a[4][0]).is_global for a in addresses):
-        raise ValueError("NON_PUBLIC_HOST")
+def read(url, hosts, allowed_path=None):
+    """Follow bounded same-host HTTPS redirects; recheck every destination."""
+    origin = urlsplit(url).hostname
     opener = build_opener(NoRedirect())
-    try:
-        with opener.open(Request(url, headers={"User-Agent":"DealRadarProductResearch/1.0","Accept":"text/html,application/xhtml+xml,text/plain"}), timeout=8) as response:
-            data = response.read(8000001)
-    except HTTPError as exc:
-        if p.path == "/robots.txt" and exc.code in (404,410):
-            return "User-agent: *\nDisallow:"
-        raise
-    if len(data)>8000000:
-        raise ValueError("BODY_TOO_LARGE")
-    return data.decode("utf-8", errors="replace")
+    visited = set()
+    for hop in range(6):
+        p = urlsplit(url)
+        if (p.scheme != "https" or p.hostname not in hosts or p.hostname != origin
+                or p.username or p.password or p.port not in (None,443)):
+            raise ValueError("HOST_NOT_AUTHORIZED")
+        if url in visited:
+            raise ValueError("REDIRECT_LOOP")
+        visited.add(url)
+        if allowed_path is not None and not allowed_path(url):
+            raise ValueError("ROBOTS_DISALLOWED")
+        addresses = socket.getaddrinfo(p.hostname, 443, type=socket.SOCK_STREAM)
+        if not addresses or any(not ipaddress.ip_address(a[4][0]).is_global for a in addresses):
+            raise ValueError("NON_PUBLIC_HOST")
+        try:
+            with opener.open(Request(url, headers={"User-Agent":"DealRadarProductResearch/1.0","Accept":"text/html,application/xhtml+xml,text/plain"}), timeout=8) as response:
+                data = response.read(8000001)
+        except HTTPError as exc:
+            try:
+                if exc.code in (301,302,303,307,308):
+                    location = exc.headers.get("Location")
+                    if not location or hop == 5:
+                        raise ValueError("REDIRECT_LIMIT_OR_MISSING_LOCATION")
+                    url = urljoin(url, location).split("#")[0]
+                    continue
+                if p.path == "/robots.txt" and hop == 0 and exc.code in (404,410):
+                    return "User-agent: *\nDisallow:"
+                raise
+            finally:
+                exc.close()
+        if len(data)>8000000:
+            raise ValueError("BODY_TOO_LARGE")
+        return data.decode("utf-8", errors="replace")
+    raise ValueError("REDIRECT_LIMIT")
 
 class ProductLinks(HTMLParser):
     def __init__(self, base):
@@ -99,7 +119,7 @@ def main(offers_snapshot=None):
             counts["robots_allowed"]+=1
             counts["pages"]+=1
             state[key] = now
-            html = read(url,hosts)
+            html = read(url,hosts, lambda target: robots[host].can_fetch("DealRadarProductResearch",target))
             products = extract(html,url)
             if not products:
                 links = ProductLinks(url)
@@ -115,7 +135,7 @@ def main(offers_snapshot=None):
                     state[child_key] = now
                     try:
                         time.sleep(1)
-                        found = extract(read(child,hosts),child)
+                        found = extract(read(child,hosts, lambda target: robots[host].can_fetch("DealRadarProductResearch",target)),child)
                         discovered_products += len(found)
                         counts["products"] += len(found)
                         advertiser = offer.get("advertiser") or {}
