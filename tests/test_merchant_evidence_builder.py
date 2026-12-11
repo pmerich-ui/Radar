@@ -1,0 +1,84 @@
+import csv
+import json
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+from src.merchant_evidence_builder import collect
+
+NOW = datetime(2026, 12, 11, 10, 0, tzinfo=timezone.utc)
+PRODUCT = "https://shop.example/product/456"
+
+
+class EvidenceBuilderTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.feed = Path(self.temp.name) / "feed.csv"
+        self.row = {
+            "currency": "CHF", "in_stock": "true", "search_price": "19.90",
+            "merchant_id": "123", "aw_product_id": "456", "product_name": "Fixture",
+            "merchant_name": "Shop", "merchant_deep_link": PRODUCT,
+            "aw_deep_link": "https://www.awin1.com/pclick.php?p=456&a=3142204&m=123",
+            "merchant_image_url": "https://shop.example/image.png",
+            "last_updated": "2026-12-11T09:50:00+00:00",
+        }
+        self.write()
+        self.document = {
+            "@context": "https://schema.org", "@type": "Product",
+            "url": PRODUCT, "name": "Fixture",
+            "offers": {"@type": "Offer", "priceCurrency": "CHF",
+                       "price": "19.90", "availability": "https://schema.org/InStock",
+                       "shippingDetails": {"shippingDestination": {"addressCountry": "CH"}}}
+        }
+
+    def write(self):
+        with self.feed.open("w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=list(self.row))
+            writer.writeheader()
+            writer.writerow(self.row)
+
+    def reader(self, url, hosts, allowed_path=None):
+        if url.endswith("/robots.txt"):
+            return "User-agent: *\nAllow: /"
+        return '<script type="application/ld+json">' + json.dumps(self.document) + "</script>"
+
+    def test_valid_exact_live_offer(self):
+        with patch("src.merchant_evidence_builder.time.sleep"):
+            counts, proofs = collect(self.feed, now=NOW, reader=self.reader)
+        self.assertEqual(counts["eligible"], 1)
+        self.assertEqual(len(proofs), 1)
+        self.assertEqual(proofs["123:456"]["visual_mode"], "original_typography")
+
+    def test_wrong_merchant_price_blocks(self):
+        self.document["offers"]["price"] = "21.90"
+        with patch("src.merchant_evidence_builder.time.sleep"):
+            counts, proofs = collect(self.feed, now=NOW, reader=self.reader)
+        self.assertEqual(counts["eligible"], 0)
+        self.assertFalse(proofs)
+
+    def test_switzerland_delivery_required(self):
+        self.document["offers"]["shippingDetails"]["shippingDestination"]["addressCountry"] = "DE"
+        with patch("src.merchant_evidence_builder.time.sleep"):
+            counts, proofs = collect(self.feed, now=NOW, reader=self.reader)
+        self.assertFalse(proofs)
+
+    def test_wrong_awin_publisher_blocks(self):
+        self.row["aw_deep_link"] = "https://www.awin1.com/pclick.php?p=456&a=999&m=123"
+        self.write()
+        with patch("src.merchant_evidence_builder.time.sleep"):
+            counts, proofs = collect(self.feed, now=NOW, reader=self.reader)
+        self.assertFalse(proofs)
+
+    def test_robots_disallow_blocks(self):
+        def deny(url, hosts, allowed_path=None):
+            return "User-agent: *\nDisallow: /" if url.endswith("/robots.txt") else self.reader(url, hosts, allowed_path)
+        with patch("src.merchant_evidence_builder.time.sleep"):
+            counts, proofs = collect(self.feed, now=NOW, reader=deny)
+        self.assertFalse(proofs)
+
+
+if __name__ == "__main__":
+    unittest.main()
