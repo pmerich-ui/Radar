@@ -76,6 +76,8 @@ def real_attribution(rows, catalog):
     tracked = set()
     approved = set()
     channel_counts = {channel: 0 for channel in CODES}
+    offer_counts = {}
+    offer_approved_counts = {}
     for row in rows:
         if not isinstance(row, dict):
             raise ValueError("INVALID_TRANSACTION_RECORD")
@@ -83,7 +85,7 @@ def real_attribution(rows, catalog):
         item = valid.get(clickref) if isinstance(clickref, str) else None
         if item is None:
             continue
-        _, advertiser, channel = item
+        offer_id, advertiser, channel = item
         amount = row.get("commissionAmount")
         if (str(row.get("advertiserId", "")) != advertiser
                 or not isinstance(amount, dict) or amount.get("currency") != "CHF"):
@@ -96,8 +98,12 @@ def real_attribution(rows, catalog):
             continue
         tracked.add(key)
         channel_counts[channel] += 1
+        offer_counts[offer_id] = offer_counts.get(offer_id, 0) + 1
         if str(row.get("commissionStatus", "")).lower() == "approved":
             approved.add(key)
+            offer_approved_counts[offer_id] = offer_approved_counts.get(offer_id, 0) + 1
     return {"attributed_chf_transactions": len(tracked),
             "attributed_approved_chf_transactions": len(approved),
-            "channel_attributed_transactions": channel_counts}
+            "channel_attributed_transactions": channel_counts,
+            "offer_attributed_chf_transactions": offer_counts,
+            "offer_attributed_approved_chf_transactions": offer_approved_counts}
