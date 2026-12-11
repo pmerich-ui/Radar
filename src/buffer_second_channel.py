@@ -147,6 +147,10 @@ def run_secondary(checkout, *, now=None):
         with tempfile.TemporaryDirectory() as folder:
             private = Path(folder) / "receipt.json"
             evidence["channel_id"] = SECONDARY_ID
+            if "https://pmerich-ui.github.io/Radar/?src=dy3ko4nveu0o" in evidence.get("caption", ""):
+                evidence["caption"] = evidence["caption"].replace(
+                    "https://pmerich-ui.github.io/Radar/?src=dy3ko4nveu0o",
+                    "https://pmerich-ui.github.io/Radar/?src=erco227")
             private.write_text(json.dumps(evidence), encoding="utf-8")
             result = deliver(media[0], private, Path(folder) / "delivery.sqlite")
         status = "SCHEDULED" if result.get("status") == "SCHEDULED" else "RECONCILIATION_REQUIRED"
