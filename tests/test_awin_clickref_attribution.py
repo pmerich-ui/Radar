@@ -11,7 +11,7 @@ P = reference(OFFER, "dy3ko4nveu0o")
 S = reference(OFFER, "erco227")
 
 def sale(tx, ref, advertiser="132251", status="approved", currency="CHF"):
-    return {"id": tx, "advertiserId": advertiser, "clickRef": ref,
+    return {"id": tx, "advertiserId": advertiser, "clickRef": ref, "type": "Sale",
             "commissionStatus": status, "commissionAmount": {"currency": currency, "amount": "1.00"}}
 
 
