@@ -47,8 +47,10 @@ class ProductionAcceptanceTests(unittest.TestCase):
                          "PRODUCTION_NOT_YET_VERIFIED")
 
     def test_expired_or_missing_catalog_reverts_claim(self):
-        self.assertEqual(assess(RELEASE, [OFFER], LEDGER, now=NOW+timedelta(hours=6))["status"],
-                         "PRODUCTION_NOT_YET_VERIFIED")
+        expired = assess(RELEASE, [OFFER], LEDGER, now=NOW+timedelta(hours=6))
+        self.assertEqual(expired["status"], "AFFILIATE_DISTRIBUTION_VERIFIED_OFFER_RECHECK_REQUIRED")
+        self.assertTrue(expired["affiliate_distribution_verified"])
+        self.assertFalse(expired["current_offer_verified"])
         self.assertEqual(assess(RELEASE, [], LEDGER, now=NOW)["status"],
                          "PRODUCTION_NOT_YET_VERIFIED")
 
