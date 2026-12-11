@@ -2,7 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from src.publication_verifier import audit, check_public_tiktok_url
+from src.publication_verifier import audit, check_public_tiktok_url, provider_posts
 
 VIDEO = "https://www.tiktok.com/@dy3ko4nveu0o/video/7717300401279601953?utm_source=buffer"
 
@@ -34,6 +34,21 @@ class TikTokUrlTests(unittest.TestCase):
     def test_non_https_and_foreign_host_rejected(self):
         self.assertFalse(check_public_tiktok_url(VIDEO.replace("https:", "http:")))
         self.assertFalse(check_public_tiktok_url("https://www.tiktok.com.evil.example/@dy3ko4nveu0o/video/7717300401279601953"))
+
+    def test_provider_pagination_collects_all_pages(self):
+        queries = []
+        def pages(q):
+            queries.append(q)
+            if len(queries) == 1:
+                return {"posts": {"edges": [{"node": {"id": "older", "status": "sent",
+                                                       "externalLink": VIDEO}}],
+                                   "pageInfo": {"hasNextPage": True, "endCursor": "next"}}}
+            return {"posts": {"edges": [{"node": {"id": "newer", "status": "sent",
+                                                   "externalLink": VIDEO}}],
+                               "pageInfo": {"hasNextPage": False}}}
+        result = provider_posts(pages, "org", "channel", "sent")
+        self.assertEqual(set(result), {"older", "newer"})
+        self.assertIn('after: "next"', queries[1])
 
     def test_audit_only_count_independent_verified_link(self):
         with tempfile.TemporaryDirectory() as tmp:
