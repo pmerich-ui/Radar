@@ -1,7 +1,7 @@
 name: Awin transaction verification and encrypted ledger
 on:
   push:
-    branches: [main, dealradar-awin-ledger-optimization]
+    branches: [main, 'dealradar-awin-*']
     paths:
       - '.github/workflows/awin-transaction-check.yml'
       - 'src/awin_transaction_report.py'
