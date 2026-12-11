@@ -171,16 +171,27 @@ def _price_evidence(offer):
     return values[0]
 
 
+def _merchant_documents(html):
+    """Both Google-supported structured forms, from the same merchant response."""
+    parser = StructuredData()
+    parser.feed(html)
+    documents = list(parser.documents)
+    from .merchant_microdata import extract_microdata
+    microdata = extract_microdata(html)
+    if microdata:
+        documents.append({"@graph": microdata})
+    return documents
+
+
 def diagnose(html, product_url):
     """Privacy-safe classification of why a live merchant page has no matched offer.
 
     No URLs, identifying product details, content, or prices leave this helper.
     This is strictly diagnostic; it never approves or replaces an Offer.
     """
-    parser = StructuredData()
-    parser.feed(html)
-    graph = _graph_index(parser.documents, product_url)
-    products = [item for doc in parser.documents for item in nodes(doc)
+    documents = _merchant_documents(html)
+    graph = _graph_index(documents, product_url)
+    products = [item for doc in documents for item in nodes(doc)
                 if "Product" in types(item.get("@type", []))]
     if not products:
         return "NO_PRODUCT_NODE"
@@ -222,11 +233,10 @@ def diagnose(html, product_url):
 
 
 def extract(html, product_url):
-    parser = StructuredData()
-    parser.feed(html)
+    documents = _merchant_documents(html)
     results = []
-    graph = _graph_index(parser.documents, product_url)
-    for document in parser.documents:
+    graph = _graph_index(documents, product_url)
+    for document in documents:
         for product in nodes(document):
             if "Product" not in types(product.get("@type", [])):
                 continue
