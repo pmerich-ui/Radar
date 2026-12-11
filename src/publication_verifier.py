@@ -1,5 +1,6 @@
 """Read-only Buffer receipt reconciliation. Never equate a Buffer send with a public TikTok URL."""
 import json
+from datetime import datetime, timezone
 import os
 import re
 from pathlib import Path
@@ -17,28 +18,38 @@ def provider_posts(call, organization_id, channel_id, status):
     if status not in ("sent", "error"):
         raise ValueError("INVALID_STATUS")
     fields = "id status externalLink" if status == "sent" else "id status"
-    query = (
-        "query { posts(input: {organizationId: " + json.dumps(organization_id)
-        + ", filter: {channelIds: [" + json.dumps(channel_id)
-        + "], status: [" + status + "]}}, first: 100) { edges { node { "
-        + fields + " } } pageInfo { hasNextPage } } }"
-    )
-    posts = call(query).get("posts")
-    if (not isinstance(posts, dict) or not isinstance(posts.get("edges"), list)
-            or not isinstance(posts.get("pageInfo"), dict)
-            or posts["pageInfo"].get("hasNextPage") is not False):
-        raise IncompleteProviderHistory("PROVIDER_HISTORY_INCOMPLETE")
-    records = {}
-    for edge in posts["edges"]:
-        node = edge.get("node") if isinstance(edge, dict) else None
-        if (not isinstance(node, dict) or not isinstance(node.get("id"), str)
-                or node.get("status") != status or node["id"] in records):
-            raise IncompleteProviderHistory("PROVIDER_HISTORY_INVALID")
-        external = node.get("externalLink")
-        if external is not None and not isinstance(external, str):
-            raise IncompleteProviderHistory("INVALID_EXTERNAL_LINK")
-        records[node["id"]] = external
-    return records
+    records, cursors = {}, set()
+    after = None
+    for _page in range(10):
+        cursor_arg = ", after: " + json.dumps(after) if after is not None else ""
+        query = (
+            "query { posts(input: {organizationId: " + json.dumps(organization_id)
+            + ", filter: {channelIds: [" + json.dumps(channel_id)
+            + "], status: [" + status + "]}}, first: 100" + cursor_arg
+            + ") { edges { node { " + fields
+            + " } } pageInfo { hasNextPage endCursor } } }"
+        )
+        posts = call(query).get("posts")
+        if (not isinstance(posts, dict) or not isinstance(posts.get("edges"), list)
+                or not isinstance(posts.get("pageInfo"), dict)
+                or type(posts["pageInfo"].get("hasNextPage")) is not bool):
+            raise IncompleteProviderHistory("PROVIDER_HISTORY_INCOMPLETE")
+        for edge in posts["edges"]:
+            node = edge.get("node") if isinstance(edge, dict) else None
+            if (not isinstance(node, dict) or not isinstance(node.get("id"), str)
+                    or node.get("status") != status or node["id"] in records):
+                raise IncompleteProviderHistory("PROVIDER_HISTORY_INVALID")
+            external = node.get("externalLink")
+            if external is not None and not isinstance(external, str):
+                raise IncompleteProviderHistory("INVALID_EXTERNAL_LINK")
+            records[node["id"]] = external
+        if not posts["pageInfo"]["hasNextPage"]:
+            return records
+        after = posts["pageInfo"].get("endCursor")
+        if not isinstance(after, str) or not after or after in cursors:
+            raise IncompleteProviderHistory("PROVIDER_HISTORY_INCOMPLETE")
+        cursors.add(after)
+    raise IncompleteProviderHistory("PROVIDER_HISTORY_PAGE_LIMIT")
 
 
 def provider_ids(call, organization_id, channel_id, status):
@@ -120,7 +131,10 @@ def audit(root, call=None, destination=None, link_checker=check_public_tiktok_ur
     sent_count = sum(post_id in sent for post_id in claims)
     error_count = sum(post_id in errors for post_id in claims)
     public_candidates = [sent[pid] for pid in claims if pid in sent and sent[pid]]
-    verified = [url for url in public_candidates if link_checker(url)]
+    # Bound external checks; rotate a small window across hourly runs.
+    start = (datetime.now(timezone.utc).hour * 3) % max(1, len(public_candidates))
+    window = (public_candidates[start:] + public_candidates[:start])[:3]
+    verified = [url for url in window if link_checker(url)]
     return {
         "status": "BUFFER_PUBLIC_TIKTOK_CHECKED",
         "claims": len(claims),
@@ -128,6 +142,7 @@ def audit(root, call=None, destination=None, link_checker=check_public_tiktok_ur
         "buffer_error": error_count,
         "buffer_not_confirmed": len(claims) - sent_count - error_count,
         "tiktok_urls_from_buffer": len(public_candidates),
+        "tiktok_urls_checked": len(window),
         "public_tiktok_urls_verified": len(verified),
         "verified_urls": verified,
     }
