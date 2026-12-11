@@ -6,6 +6,8 @@ on:
       - '.github/workflows/agent-task-queue.yml'
       - 'src/merchant_campaign_runner.py'
       - 'src/verified_offer_catalog.py'
+      - 'src/awin_clickref_attribution.py'
+      - 'tests/test_awin_clickref_attribution.py'
       - 'src/merchant_evidence_builder.py'
       - 'src/merchant_firstparty_ai_eyewear.py'
       - 'src/awin_curated_firstparty.py'
