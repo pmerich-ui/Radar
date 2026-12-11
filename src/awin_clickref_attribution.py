@@ -49,3 +49,55 @@ def tagged_link(base, offer_id, channel):
     return urlunsplit((parts.scheme, parts.netloc, parts.path,
                        urlencode([*parse_qsl(parts.query, keep_blank_values=True), ("clickref", ref)]),
                        ""))
+
+
+def real_attribution(rows, catalog):
+    """Only Awin-reported transactions with exact published clickref qualify.
+
+    Historical/raw transaction data remain private; only counts are returned.
+    A clickref identifies the source landing-link variant, not a TikTok view.
+    """
+    if not isinstance(rows, list) or not isinstance(catalog, list):
+        raise ValueError("INVALID_ATTRIBUTION_SOURCE")
+    valid = {}
+    for offer in catalog:
+        if not isinstance(offer, dict) or not OFFER_ID.fullmatch(str(offer.get("id", ""))):
+            continue
+        url = offer.get("affiliate_url")
+        try:
+            # Build exact published references via the same strict validator.
+            for channel in CODES:
+                tagged_link(url, offer["id"], channel)
+        except ValueError:
+            continue
+        advertiser = parse_qs(urlsplit(url).query)["awinmid"][0]
+        for channel in CODES:
+            valid[reference(offer["id"], channel)] = (offer["id"], advertiser, channel)
+    tracked = set()
+    approved = set()
+    channel_counts = {channel: 0 for channel in CODES}
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError("INVALID_TRANSACTION_RECORD")
+        clickref = row.get("clickRef")
+        item = valid.get(clickref) if isinstance(clickref, str) else None
+        if item is None:
+            continue
+        _, advertiser, channel = item
+        amount = row.get("commissionAmount")
+        if (str(row.get("advertiserId", "")) != advertiser
+                or not isinstance(amount, dict) or amount.get("currency") != "CHF"):
+            continue
+        transaction_id = row.get("id")
+        if not isinstance(transaction_id, (int, str)) or not str(transaction_id).strip():
+            continue
+        key = str(transaction_id)
+        if key in tracked:
+            continue
+        tracked.add(key)
+        channel_counts[channel] += 1
+        if str(row.get("commissionStatus", "")).lower() == "approved":
+            approved.add(key)
+    return {"attributed_chf_transactions": len(tracked),
+            "attributed_approved_chf_transactions": len(approved),
+            "channel_attributed_transactions": channel_counts}
