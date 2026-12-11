@@ -7,6 +7,8 @@ on:
       - 'src/awin_transaction_report.py'
       - 'src/awin_sales_ledger.py'
       - 'src/production_acceptance.py'
+      - 'src/awin_clickref_attribution.py'
+      - 'tests/test_awin_clickref_attribution.py'
       - 'tests/test_production_acceptance.py'
       - 'docs/production-evidence.json'
       - 'src/awin_priority.py'
@@ -70,7 +72,8 @@ jobs:
         run: |
           python -m src.awin_sales_ledger \
             --state media-worktree/state/awin-ledger.enc \
-            --summary-out "$RUNNER_TEMP/awin-ledger-summary.json"
+            --summary-out "$RUNNER_TEMP/awin-ledger-summary.json" \
+            --attribution-catalog docs/offers.json
       - name: Update truthful affiliate distribution versus sales acceptance
         run: |
           python -m src.production_acceptance \
