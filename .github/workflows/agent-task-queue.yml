@@ -13,6 +13,8 @@ on:
       - 'src/verified_product_media.py'
       - 'src/media_handoff.py'
       - 'src/buffer_worker.py'
+      - 'src/buffer_second_channel.py'
+      - 'src/publication_evidence_store.py'
       - 'src/awin_priority.py'
       - 'src/awin_sales_ledger.py'
       - 'src/publication_verifier.py'
