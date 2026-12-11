@@ -54,7 +54,7 @@ def check_public_tiktok_url(url, opener=None):
     if (p.scheme != "https" or p.hostname not in ("www.tiktok.com", "tiktok.com")
             or p.username or p.password or p.port not in (None, 443)):
         return False
-    match = re.fullmatch(r"/@dy3ko4nveu0o/video/(\\d{12,24})/?", p.path)
+    match = re.fullmatch(r"/@dy3ko4nveu0o/video/(\d{12,24})/?", p.path)
     if not match:
         return False
     # Do not forward tracking query strings, cookies or credentials.
