@@ -1,0 +1,89 @@
+"""Offline tests: encryption, history, replay safety, merchant ranking, failure atomicity."""
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+
+from src.awin_sales_ledger import (
+    apply_transactions, connect, encryption_key, merchant_priority,
+    normalize, run, seal,
+)
+from src.awin_priority import rank_offers
+
+SECRET = "long-test-only-secret-with-32-bytes-12345"
+NOW = datetime(2026, 12, 11, tzinfo=timezone.utc)
+
+
+def row(tx, advertiser="42", status="pending", amount="1.25", currency="CHF"):
+    return {"id": tx, "advertiserId": advertiser, "commissionStatus": status,
+            "commissionAmount": {"currency": currency, "amount": amount}}
+
+
+class AwinLedgerTests(unittest.TestCase):
+    def test_encrypted_roundtrip_and_private_contents(self):
+        key = encryption_key(SECRET)
+        db = connect(None, key)
+        apply_transactions(db, [row("sensitive-transaction-id")], NOW.isoformat())
+        ciphertext = seal(db, key)
+        db.close()
+        self.assertNotIn(b"sensitive-transaction-id", ciphertext)
+        self.assertNotIn(b"1.25", ciphertext)
+        reopened = connect(ciphertext, key)
+        self.assertEqual(reopened.execute("SELECT COUNT(*) FROM transactions").fetchone()[0], 1)
+        reopened.close()
+        with self.assertRaises(Exception):
+            connect(ciphertext, encryption_key(SECRET + "different"))
+
+    def test_replay_then_changed_status_history(self):
+        db = connect(None, encryption_key(SECRET))
+        self.assertEqual(apply_transactions(db, [row("1")], NOW.isoformat())["new"], 1)
+        self.assertEqual(apply_transactions(db, [row("1")], NOW.isoformat())["unchanged"], 1)
+        self.assertEqual(apply_transactions(db, [row("1", status="approved")], NOW.isoformat())["updated"], 1)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM commission_history").fetchone()[0], 2)
+        self.assertEqual(merchant_priority(db), [{"advertiser_id": "42", "approved_sales": 1}])
+        db.close()
+
+    def test_declined_and_non_chf_excluded_from_priority(self):
+        db = connect(None, encryption_key(SECRET))
+        apply_transactions(db, [row("1", status="approved", amount="2"),
+                                row("2", advertiser="25", status="declined"),
+                                row("3", advertiser="99", status="approved", currency="EUR")],
+                           NOW.isoformat())
+        self.assertEqual(merchant_priority(db), [{"advertiser_id": "42", "approved_sales": 1}])
+        db.close()
+
+    def test_fetch_failure_keeps_previous_ciphertext(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.enc"
+            reader = lambda *args: [row("1")]
+            result = run(path, SECRET, "3142204", NOW, reader=reader)
+            self.assertEqual(result["new"], 1)
+            before = path.read_bytes()
+            def failing(*args):
+                raise ValueError("SIMULATED_API_FAILURE")
+            with self.assertRaises(ValueError):
+                run(path, SECRET, "3142204", NOW, reader=failing)
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_duplicate_or_nonfinite_rejected(self):
+        db = connect(None, encryption_key(SECRET))
+        with self.assertRaises(ValueError):
+            apply_transactions(db, [row("1"), row("1", status="approved")], NOW.isoformat())
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM transactions").fetchone()[0], 0)
+        db.close()
+        with self.assertRaises(ValueError):
+            normalize(row("1", amount="NaN"))
+
+    def test_rank_only_verified_sales_preserves_legacy_rotation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "priority.json"
+            path.write_text('[{"advertiser_id":"42","approved_sales":3}]')
+            offers = [{"url": "https://example.com/a", "advertiser": {"id": "99"}},
+                      {"url": "https://example.com/b", "advertiser": {"id": "42"}}]
+            self.assertEqual(rank_offers(offers, {}, path)[0]["advertiser"]["id"], "42")
+            path.write_text('[{"advertiser_id":"42","approved_sales":"bogus"}]')
+            self.assertEqual(rank_offers(offers, {}, path), offers)
+
+
+if __name__ == "__main__":
+    unittest.main()
