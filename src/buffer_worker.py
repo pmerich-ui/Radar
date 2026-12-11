@@ -52,14 +52,14 @@ def active_claims(root, now=None):
     return valid
 
 
-def reconcile_cooldown(root):
+def reconcile_cooldown(root, *, cooldown_file='state/tiktok-cooldown.json', known_cooldown=None):
     """Read provider errors before any new publish; fail closed on read failure."""
     from .buffer_api import call
     query = """query { posts(input: {organizationId: %s, filter: {channelIds: [%s], status: [error]}}, first: 100) { edges { node { id status dueAt createdAt error { message } } } pageInfo { hasNextPage } } }""" % (json.dumps(buffer_delivery.ORG), json.dumps(buffer_delivery.CHANNEL))
     data = call(query).get("posts")
     if not isinstance(data, dict) or not isinstance(data.get("edges"), list) or data.get("pageInfo", {}).get("hasNextPage") is not False:
         raise ValueError("PROVIDER_HISTORY_INCOMPLETE")
-    until = KNOWN_COOLDOWN_UNTIL
+    until = KNOWN_COOLDOWN_UNTIL if known_cooldown is None else known_cooldown
     now = datetime.now(timezone.utc)
     for edge in data["edges"]:
         post = edge["node"]
@@ -68,7 +68,7 @@ def reconcile_cooldown(root):
             stamp = datetime.fromisoformat((post.get("dueAt") or post["createdAt"]).replace("Z", "+00:00"))
             until = max(until, stamp + timedelta(hours=24, minutes=1))
     if until > now:
-        path = root/"state/tiktok-cooldown.json"
+        path = root / cooldown_file
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"until": until.isoformat()}))
         git(root,"add","--",str(path.relative_to(root)))
@@ -79,7 +79,7 @@ def reconcile_cooldown(root):
     return False
 
 
-def configure_destination():
+def configure_destination(target=TARGET):
     """Resolve the exact public TikTok handle using the authorized account."""
     from .buffer_api import call, CHANNELS_QUERY
     orgs = call(CHANNELS_QUERY).get("account", {}).get("organizations", [])
@@ -88,7 +88,7 @@ def configure_destination():
         query = "query { channels(input: { organizationId: %s }) { id name service isQueuePaused } }" % json.dumps(org["id"])
         channels = call(query).get("channels", [])
         for c in channels:
-            if str(c.get("service", "")).lower()=="tiktok" and TARGET in {str(c.get("name", "")).lstrip("@"),str(c.get("displayName", "")).lstrip("@")} and c.get("isQueuePaused") is not True:
+            if str(c.get("service", "")).lower()=="tiktok" and target in {str(c.get("name", "")).lstrip("@"),str(c.get("displayName", "")).lstrip("@")} and c.get("isQueuePaused") is not True:
                 matches.append((org["id"],c["id"]))
     if len(matches)!=1:
         raise ValueError("EXACT_TARGET_CHANNEL_UNAVAILABLE")
@@ -206,7 +206,15 @@ if __name__ == "__main__":
     p.add_argument("media_checkout")
     args=p.parse_args()
     try:
-        print(json.dumps({"status":run(args.media_checkout)}))
+        primary_status = run(args.media_checkout)
+        # A single process and a single scheduled worker own all mutations.
+        # Secondary is attempted only after primary is durably confirmed.
+        if primary_status in ("SCHEDULED", "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY"):
+            from .buffer_second_channel import run_secondary
+            secondary_status = run_secondary(args.media_checkout)
+        else:
+            secondary_status = "SECONDARY_PRIMARY_NOT_CONFIRMED"
+        print(json.dumps({"status": primary_status, "secondary_status": secondary_status}))
     except Exception as exc:
         print(json.dumps({"status":"BLOCKED","error_type":type(exc).__name__}))
         raise SystemExit(2)
