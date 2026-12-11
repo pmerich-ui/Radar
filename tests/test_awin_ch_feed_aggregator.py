@@ -28,6 +28,32 @@ class SwissFeedTest(unittest.TestCase):
         self.assertFalse(authorized_feed_url("https://productdata.awin.com@evil.example/"))
         self.assertFalse(authorized_feed_url("http://productdata.awin.com/feed.csv"))
 
+    def test_documented_legacy_feedlist_fallback_after_ui_http_error(self):
+        from src.awin_ch_feed_aggregator import retrieve_feed_list
+        from urllib.error import HTTPError
+        from io import BytesIO
+        class Response:
+            def __init__(self, content):
+                self.io = BytesIO(content)
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def read(self, limit): return self.io.read(limit)
+        class Opener:
+            def __init__(self): self.urls = []
+            def __call__(self, req, timeout):
+                self.urls.append(req.full_url)
+                if "ui.awin.com" in req.full_url:
+                    raise HTTPError(req.full_url, 403, "forbidden", None, None)
+                return Response(
+                    b"URL,Primary Region,Membership Status,Datafeed Format,Last Imported\\n"
+                    b"https://productdata.awin.com/feed.csv,CH,active,Awin,2026-12-11\\n")
+        opener = Opener()
+        rows = retrieve_feed_list("fixture-key", opener=opener)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(len(opener.urls), 2)
+        self.assertEqual([u.split("/")[2] for u in opener.urls],
+                         ["ui.awin.com", "productdata.awin.com"])
+
     def test_enrichment_is_bounded_and_fail_closed(self):
         rows = [feed_info("https://productdata.awin.com/" + str(i) + ".csv")
                 for i in range(12)]
