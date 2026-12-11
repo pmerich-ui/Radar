@@ -1,3 +1,15 @@
+## 11.12.2026 – Verifizierte technische Arbeiten und aktuelle Blockade (UTC 12:55)
+
+- **PR #80 gemergt:** `40e68cc37d240764dc424bda3dddf904d33f708d`. Produktorientierter Produktionsmodus statt automatischer generischer Ratgeber, falsch belegte Firecrawl-Quota-Variable nicht mehr in Job-Umgebung übernommen, strengere Händler-JSON-LD-Auswertung und vier tägliche unabhängige TikTok-Kontrollen. Tests bestanden; Live-Run: https://github.com/pmerich-ui/Radar/actions/runs/48785462134.
+- **PR #81 gemergt:** `74e25337e168d1f018f0c146969e820051773e18`. Zusätzlicher offizieller Awin-JSONL-Kandidatenabruf und exakte Prüfung offizieller Publisher-Linkbuilder-Links. Regressionstests bestanden. Live-Run: https://github.com/pmerich-ui/Radar/actions/runs/48786560544.
+- **Aktuell verifiziert:** Awin-Feedimport umfasst 182'633 Zeilen, davon 13 CHF-Produktkandidaten. Die unabhängige Live-Händlerprüfung meldet `checked=13 eligible=0 blocked=13`, jeweils `NO_STRUCTURED_CHF_IN_STOCK_OFFER`. Der neue Awin-enhanced-Endpunkt antwortete mit HTTP 406; keine daraus gewonnenen Kandidaten. Die Webseite wurde **nicht** mit unbewiesenen Produkten befüllt und keine Affiliate-Werbung veröffentlicht. Dies ist trotz grünem technischen Workflow **kein End-to-End-Abnahmenachweis**.
+- **Buffer:** autorisierter Kanal `@dy3ko4nveu0o`, ein einziger bestehender serialisierter Publisher, Veröffentlichungs- und SHA-Sperren erhalten. Ein öffentlicher Post unter https://www.tiktok.com/@dy3ko4nveu0o/video/7718011201342541089 wurde separat geprüft; er ist ein generischer Ratgeber, **keine** Affiliate-Produktwerbung.
+- **Awin-Umsatz:** Authentifizierte Lese- und verschlüsselte Ledger-Funktionen in https://github.com/pmerich-ui/Radar/actions/runs/48733538270 bestätigt; der geprüfte Lauf zeigte `new=0 updated=0 unchanged=0`, keine nachgewiesenen Verkäufe oder Provisionen, keine Auszahlung verifiziert.
+- **Sicherheitsvorfall zur Nachbearbeitung:** Ein früheres öffentliches CI-Protokoll zeigte im GitHub-Variablenfeld `FIRECRAWL_DAILY_MAX` einen Schlüssel-artigen Wert. Der Workflow übernimmt diesen Wert nicht mehr. Rotation/Entzug des möglicherweise offengelegten API-Schlüssels muss beim Dienst-/GitHub-Kontoinhaber erfolgen. Niemals den Wert in Bericht oder Chat kopieren.
+- **Status:** `PRODUCTION_NOT_YET_VERIFIED`. Kein zusätzliches Budget und keine neue Veröffentlichung durch diese Codeänderungen. Künftige Anzeigen bleiben vollständig an Preis-, Bestand-, Schweizlieferung-, Affiliate-, Werberechts- und Duplikatnachweise gebunden.
+
+---
+
 # Projektgedächtnis – DealRadar Schweiz
 
 Stand 26.11.2026. Historische Angaben im folgenden Master-Prompt sind keine erneute Live-Verifikation. Beide aktiven Automatisierungen wurden am 26.11.2026 erfolgreich auf V8 aktualisiert. Keine Secrets speichern. Bei jedem Lauf neue Nachweise, Fehler und Reparaturen hier oder im vorhandenen persistenten Ledger ergänzen. Produktionsstatus: PRODUCTION_NOT_YET_VERIFIED.
