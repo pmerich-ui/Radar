@@ -77,6 +77,14 @@ class CatalogTest(unittest.TestCase):
         self.write()
         self.assertEqual(select_verified(self.feed, self.evidence, now=NOW), ([], []))
 
+    def test_current_import_time_proves_fresh_feed_when_merchant_time_missing(self):
+        self.row["last_updated"] = ""
+        self.row["feed_retrieved_at"] = (NOW - timedelta(minutes=5)).isoformat()
+        self.write()
+        docs, site = select_verified(self.feed, self.evidence, now=NOW)
+        self.assertEqual(len(docs), 1)
+        self.assertEqual(len(site), 1)
+
     def test_expired_feed_blocks(self):
         self.row["last_updated"] = (NOW - timedelta(hours=8)).isoformat()
         self.write()

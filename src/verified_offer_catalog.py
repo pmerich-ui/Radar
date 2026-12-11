@@ -55,7 +55,7 @@ def _proof_matches(row, proof, now, root):
         raise ValueError("EVIDENCE_MISMATCH")
     if not row.get("product_name") or not row.get("merchant_name"):
         raise ValueError("PRODUCT_IDENTITY_MISSING")
-    feed_time = _when(row.get("last_updated"))
+    feed_time = _when(row.get("feed_retrieved_at") or row.get("last_updated"))
     if not timedelta(0) <= now - feed_time <= MAX_FEED_AGE:
         raise ValueError("STALE_FEED")
     brief = dict(proof, title=row["product_name"], merchant=row["merchant_name"], currency="CHF")

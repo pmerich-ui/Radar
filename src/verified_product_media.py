@@ -18,6 +18,30 @@ from .media_handoff import stage
 from .buffer_worker import TARGET
 
 
+def rank_proven_rows(rows, priority_path=None):
+    """Rank only by Awin-approved CHF sales counts from the encrypted ledger."""
+    rows = list(rows)
+    if not priority_path or not Path(priority_path).is_file():
+        return rows
+    try:
+        data = json.loads(Path(priority_path).read_text(encoding="utf-8"))
+        if not isinstance(data, list) or len(data) > 5000:
+            raise ValueError("INVALID_PRIORITY")
+        ranking = {}
+        for record in data:
+            if not isinstance(record, dict):
+                raise ValueError("INVALID_PRIORITY")
+            merchant = str(record.get("advertiser_id", ""))
+            sales = record.get("approved_sales")
+            if not merchant.isdigit() or type(sales) is not int or not 0 <= sales <= 10_000_000:
+                raise ValueError("INVALID_PRIORITY")
+            ranking[merchant] = sales
+        return sorted(rows, key=lambda row: -ranking.get(str(row.get("merchant_id", "")), 0))
+    except (OSError, ValueError, TypeError):
+        # A broken private ranking must never block already proven product facts.
+        return rows
+
+
 def _key(brief, kind):
     basis = "|".join((kind, str(brief["merchant_id"]), str(brief["aw_product_id"]), str(brief["price"])))
     return hashlib.sha256(basis.encode("utf-8")).hexdigest()
@@ -38,7 +62,7 @@ def _receipt(brief, digest, content_key, now):
     }
 
 
-def run(feed, evidence, output, checkout, *, now=None, stage_media=stage):
+def run(feed, evidence, output, checkout, *, now=None, stage_media=stage, priority_path=None):
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     docs, _ = select_verified(feed, evidence, now=now)
     empty = {"images_rendered": 0, "videos_rendered": 0, "images_staged": 0, "videos_staged": 0}
@@ -53,7 +77,7 @@ def run(feed, evidence, output, checkout, *, now=None, stage_media=stage):
     root.mkdir(parents=True, exist_ok=True)
     candidates, seen = [], set()
     with Path(feed).open(encoding="utf-8-sig", newline="") as stream:
-        for row in csv.DictReader(stream):
+        for row in rank_proven_rows(csv.DictReader(stream), priority_path):
             url = row.get("aw_deep_link")
             if url not in allowed or url in seen:
                 continue
@@ -123,9 +147,11 @@ def main():
     parser.add_argument("--evidence", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--media-checkout", required=True)
+    parser.add_argument("--priority")
     args = parser.parse_args()
     try:
-        print(json.dumps(run(args.feed, args.evidence, args.out, args.media_checkout)))
+        print(json.dumps(run(args.feed, args.evidence, args.out, args.media_checkout,
+                             priority_path=args.priority)))
         return 0
     except Exception as exc:
         print(json.dumps({"status": "VERIFIED_MEDIA_BLOCKED", "error_type": type(exc).__name__}))
