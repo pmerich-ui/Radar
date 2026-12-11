@@ -25,6 +25,28 @@ def product(price="24.90", availability="in_stock"):
 
 
 class EnhancedFeedTest(unittest.TestCase):
+    def test_jsonl_feed_does_not_require_application_json_accept(self):
+        from src.awin_enhanced_feed import _fetch
+        class Response:
+            status = 200
+            def __enter__(self):
+                return self
+            def __exit__(self, *unused):
+                return False
+            def read(self, amount):
+                return b'{"id":"item"}\\n'
+        observed = []
+        def opener(request, timeout):
+            observed.append((request.full_url, request.get_header("Accept")))
+            return Response()
+        self.assertEqual(_fetch("/publishers/3142204/awinfeeds/download/123-retail-de_CH.jsonl",
+                                "fixture-token", opener=opener), b'{"id":"item"}\\n')
+        self.assertEqual(observed[0][1], "*/*")
+        _fetch("/publishers/3142204/linkbuilder/generate", "fixture-token",
+               payload={"advertiserId": 123}, opener=opener)
+        self.assertEqual(observed[1][1], "application/json")
+
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

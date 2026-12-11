@@ -55,7 +55,9 @@ def _fetch(path, token, *, payload=None, opener=None):
     req = Request(url, data=body, method="GET" if body is None else "POST",
                   headers={
                       "Authorization": "Bearer " + token,
-                      "Accept": "application/json",
+                      # Enhanced feeds are JSONL, not application/json. Awin may
+                      # return 406 for a restrictive content-negotiation header.
+                      "Accept": "*/*" if "/awinfeeds/download/" in path else "application/json",
                       **({"Content-Type": "application/json"} if body is not None else {}),
                   })
     with opener(req, timeout=40) as response:
