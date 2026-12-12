@@ -215,6 +215,36 @@
       "sha256": "b65b212c4c4e4c35240e4363fac6613867d8f3ffb5be97388b8b0c40cf5accdc",
       "language": "de",
       "title": "Koffer vor dem Kauf prüfen"
+    },
+    {
+      "id": "7757ac224355c437512cd40c",
+      "sha256": "f3b1b762b842057e5ccafabc8d8db294bcdd93e6e0d8e414d59eb3cf7e1a5420",
+      "language": "de",
+      "title": "Velolicht richtig auswählen"
+    },
+    {
+      "id": "33ec4501017e04b9e6b44e23",
+      "sha256": "cb2a74b0a659474da24069614f1a7e9072425db3221bebf05e66f69c0fe1913f",
+      "language": "de",
+      "title": "Luftreiniger: Filterkosten beachten"
+    },
+    {
+      "id": "f520ea11eb92c53773117e25",
+      "sha256": "c0eb05b0b8ce63f5a4edaf4023545fd5aaf6c9bd4e3955a28b1be75d5f61988d",
+      "language": "de",
+      "title": "Akkuwerkzeug im Angebot?"
+    },
+    {
+      "id": "881464f2a1cdc8cefcb1a67e",
+      "sha256": "ee336ec1d0ffa02e7c0ad0995b4d64a4d21dc02a97873d063a01248fc0e2ff31",
+      "language": "de",
+      "title": "Matratze online kaufen?"
+    },
+    {
+      "id": "14be4aaebca726480de90342",
+      "sha256": "181fdf72044e1a44e1d6110838626d4963b94b752b02c0715ade6ab1c1d5e437",
+      "language": "de",
+      "title": "Elektrische Zahnbürste vergleichen"
     }
   ]
 }
