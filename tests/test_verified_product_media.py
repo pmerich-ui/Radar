@@ -7,7 +7,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from src.verified_product_media import run, rank_proven_rows
+from src.verified_product_media import run, rank_proven_rows, seasonal_rank, sales_price_rank
 
 NOW = datetime(2026, 12, 11, 10, 0, tzinfo=timezone.utc)
 
@@ -55,6 +55,17 @@ class VerifiedMediaTests(unittest.TestCase):
         image = Path(output) / "ad.png"
         image.write_bytes(b"valid only for stub")
         return {"image": "ad.png", "image_sha256": hashlib.sha256(image.read_bytes()).hexdigest()}
+
+    def test_seasonal_ranking_respects_price_bands_and_dates(self):
+        gift = {"product_name": "Weihnachtsgeschenk", "search_price": "19.90"}
+        ordinary = {"product_name": "Kabel", "search_price": "19.90"}
+        expensive = dict(gift, search_price="99")
+        rows = [ordinary, expensive, gift]
+        self.assertEqual(sorted(rows, key=lambda row: (
+            sales_price_rank(row), seasonal_rank(row, NOW))), [gift, ordinary, expensive])
+        self.assertEqual(seasonal_rank(gift, NOW.replace(month=1)), 0)
+        self.assertEqual(seasonal_rank(ordinary, NOW.replace(month=1)), 0)
+        self.assertEqual(seasonal_rank(ordinary, NOW.replace(day=25)), 0)
 
     def test_verified_sales_only_rank_affiliate_media_candidates(self):
         priority = self.root / "priority.json"

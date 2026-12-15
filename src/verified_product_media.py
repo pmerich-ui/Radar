@@ -9,6 +9,7 @@ import csv
 from datetime import datetime, timezone
 import hashlib
 import json
+import re
 from pathlib import Path
 import tempfile
 
@@ -50,6 +51,14 @@ def sales_price_rank(row):
     return 0 if 10 <= price <= 25 else 1 if 25 < price <= 50 else 2 if 50 < price <= 150 else 3
 
 
+def seasonal_rank(row, now):
+    """Prefer explicit seasonal product names in December, within price bands."""
+    if now.month != 12 or now.day > 24:
+        return 0
+    title = str(row.get("product_name", "")).casefold()
+    return 0 if re.search(r"weihnacht|advent|christmas|noël|natale|geschenkset", title) else 1
+
+
 def _key(brief, kind):
     basis = "|".join((kind, str(brief["merchant_id"]), str(brief["aw_product_id"]), str(brief["price"])))
     return hashlib.sha256(basis.encode("utf-8")).hexdigest()
@@ -86,7 +95,7 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
     root.mkdir(parents=True, exist_ok=True)
     candidates, seen = [], set()
     with Path(feed).open(encoding="utf-8-sig", newline="") as stream:
-        for row in sorted(rank_proven_rows(csv.DictReader(stream), priority_path), key=sales_price_rank):
+        for row in sorted(rank_proven_rows(csv.DictReader(stream), priority_path), key=lambda row: (sales_price_rank(row), seasonal_rank(row, now))):
             url = row.get("aw_deep_link")
             if url not in allowed or url in seen:
                 continue
