@@ -304,6 +304,11 @@ jobs:
         run: |
           # No extra Firecrawl spend unless an explicit daily quota is set.
           export FIRECRAWL_DAILY_MAX="${FIRECRAWL_DAILY_MAX:-0}"
+          case "$FIRECRAWL_DAILY_MAX" in
+            1) echo FIRECRAWL_QUOTA_ENABLED=1 ;;
+            *) export FIRECRAWL_DAILY_MAX=0; echo FIRECRAWL_QUOTA_ENABLED=0 ;;
+          esac
+          if [ -n "${FIRECRAWL_API_KEY:-}" ]; then echo FIRECRAWL_KEY_PRESENT=1; else echo FIRECRAWL_KEY_PRESENT=0; fi
           if [ -s "$RUNNER_TEMP/awin-products.csv" ]; then
             python -m src.merchant_evidence_builder \
               --feed "$RUNNER_TEMP/awin-products.csv" \
@@ -325,7 +330,16 @@ jobs:
               git add -- docs/offers.json site/deals.json
               if ! git diff --cached --quiet; then
                 git commit -m 'Refresh independently verified CHF affiliate offers'
-                git push origin HEAD:refs/heads/main
+                # Retry only after a clean rebase; never overwrite a concurrent catalog update.
+                if ! git push origin HEAD:refs/heads/main; then
+                  git fetch origin main
+                  if ! git rebase origin/main; then
+                    git rebase --abort
+                    echo CATALOG_CONCURRENT_UPDATE_BLOCKED
+                    exit 1
+                  fi
+                  git push origin HEAD:refs/heads/main
+                fi
               fi
               touch "$RUNNER_TEMP/catalog-synced.flag"
             fi
