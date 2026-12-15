@@ -12,7 +12,7 @@ from .awin_promotions import NoRedirect
 from .awin_stream_import import run as import_feed
 
 MAX_LIST_BYTES = 5_000_000
-MAX_EXTRA_FEEDS = 2
+MAX_EXTRA_FEEDS = 10
 
 
 def authorized_feed_url(value):

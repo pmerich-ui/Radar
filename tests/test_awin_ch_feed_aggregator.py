@@ -100,9 +100,9 @@ class SwissFeedTest(unittest.TestCase):
             seen.append(url)
         state = enrich(key="fixture", existing_url="", fetch_list=lambda key: rows,
                        importer=importer)
-        self.assertEqual(state["attempted"], 2)
-        self.assertEqual(state["succeeded"], 2)
-        self.assertEqual(len(seen), 2)
+        self.assertEqual(state["attempted"], 10)
+        self.assertEqual(state["succeeded"], 10)
+        self.assertEqual(len(seen), 10)
 
     def test_import_append_projects_extra_optional_columns_to_existing_schema(self):
         import io
