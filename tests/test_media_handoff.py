@@ -32,3 +32,36 @@ class HandoffTests(unittest.TestCase):
             receipt.write_text(json.dumps(evidence))
             with self.assertRaisesRegex(ValueError,"PUBLICATION_EVIDENCE_REQUIRED"):
                 stage(video,receipt,checkout,qa,git)
+
+
+    def test_expired_unclaimed_slot_can_be_replaced_but_claimed_slot_cannot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            checkout = root / "checkout"
+            ready = checkout / "ready"
+            ready.mkdir(parents=True)
+            old = b"expired fixture"
+            digest = hashlib.sha256(old).hexdigest()
+            (ready / "video.mp4").write_bytes(old)
+            (ready / "receipt.json").write_text(json.dumps({
+                "sha256": digest, "approved_at": "2000-01-01T00:00:00+00:00"}))
+            video = root / "new.mp4"
+            video.write_bytes(b"fresh fixture")
+            receipt = root / "new.json"
+            receipt.write_text(json.dumps(dict(
+                sha256=hashlib.sha256(video.read_bytes()).hexdigest(),
+                channel_handle="dy3ko4nveu0o", approved_at=datetime.now(timezone.utc).isoformat(),
+                caption="Fixture", affiliate_ad=True, rights_verified=True,
+                facts_verified=True, publication_authorized=True, price_verified=True,
+                delivery_verified=True, affiliate_verified=True, disclosure_verified=True)))
+            def git(root, *args):
+                return SimpleNamespace(stdout="dealradar-media" if args[0]=="branch" else "")
+            qa = lambda p: {"status": "TECHNICAL_PASS"}
+            lock = checkout / "delivery-locks" / (digest + ".json")
+            lock.parent.mkdir()
+            lock.write_text(json.dumps({"status": "CLAIMED"}))
+            with self.assertRaisesRegex(ValueError, "READY_SLOT_OCCUPIED"):
+                stage(video, receipt, checkout, qa, git)
+            lock.unlink()  # Fixture only: simulate a never-claimed slot.
+            self.assertEqual(stage(video, receipt, checkout, qa, git), "STAGED")
+            self.assertEqual((ready / "video.mp4").read_bytes(), b"fresh fixture")
