@@ -70,60 +70,121 @@ def validate(brief, root, now=None):
     return photo, audio, price
 
 
-def image_ad(brief, photo, price, target):
-    canvas = Image.new("RGB", (1080, 1920), "#071d29")
-    draw = ImageDraw.Draw(canvas)
-    base = "/usr/share/fonts/truetype/dejavu/DejaVuSans"
-    bold = lambda size: ImageFont.truetype(base + "-Bold.ttf", size)
-    regular = lambda size: ImageFont.truetype(base + ".ttf", size)
-    draw.text((78, 110), "DEALRADAR SCHWEIZ", font=bold(48), fill="#58e4c7")
-    draw.text((78, 200), "ANGEBOT IM CHECK", font=regular(42), fill="white")
-    if photo is None:
-        draw.rounded_rectangle((78,340,1002,1150),radius=48,fill="#123e4b")
-        draw.text((130,480),"SHOPPING",font=bold(105),fill="white")
-        draw.text((130,620),"TIPP",font=bold(170),fill="#58e4c7")
-        draw.text((130,900),"Preis in CHF",font=regular(55),fill="white")
-    else:
-        with Image.open(photo) as original:
-            original = ImageOps.exif_transpose(original).convert("RGBA")
-            if original.width < 400 or original.height < 400:
-                raise ValueError("PRODUCT_PHOTO_TOO_SMALL")
-            product = ImageOps.contain(original, (900, 820), method=Image.Resampling.LANCZOS)
-            # Preserve opaque merchant photos on their original background.
-            for yy in range(300,1180):
-                t = (yy-300)/880
-                draw.line((0,yy,1080,yy),fill=(int(9+12*t),int(38+45*t),int(48+35*t)))
-            draw.ellipse((150,1010,930,1160),fill="#102c36")
-            shadow = Image.new("RGBA",canvas.size)
-            sd = ImageDraw.Draw(shadow)
-            sd.ellipse((230,1040,850,1120),fill=(0,0,0,150))
-            canvas.paste(shadow.filter(ImageFilter.GaussianBlur(25)),(0,0),shadow.filter(ImageFilter.GaussianBlur(25)))
-            canvas.paste(product, ((1080-product.width)//2, 340+(820-product.height)//2),product)
-    y = 1210
-    line = ""
-    for word in brief["title"].split():
+# Six original studio palettes, five layout variants: 30 deterministic templates.
+PALETTES = [
+    ((9, 14, 23), (42, 58, 78), "#b9e5ff"),
+    ((20, 15, 12), (76, 52, 30), "#f4d29a"),
+    ((8, 24, 23), (31, 76, 65), "#a4f2d1"),
+    ((24, 12, 30), (73, 40, 88), "#e9c6ff"),
+    ((22, 23, 26), (68, 72, 82), "#f0f3f8"),
+    ((24, 13, 18), (82, 39, 49), "#ffc7cb"),
+]
+
+
+def _template(brief):
+    return int(hashlib.sha256((brief["title"] + "|" + brief["merchant"]).encode()).hexdigest()[:8], 16) % 30
+
+
+def _fit(draw, text, font, width, max_size, min_size=24):
+    for size in range(max_size, min_size - 1, -2):
+        f = font(size)
+        if draw.textlength(text, font=f) <= width:
+            return f
+    raise ValueError("TEXT_OVERFLOW")
+
+
+def _wrap(draw, text, font, width):
+    lines, line = [], ""
+    for word in text.split():
+        # Split unusually long tokens without dropping characters.
+        while draw.textlength(word, font=font) > width:
+            n = len(word)
+            while n > 1 and draw.textlength(word[:n], font=font) > width:
+                n -= 1
+            if line:
+                lines.append(line)
+                line = ""
+            lines.append(word[:n])
+            word = word[n:]
         candidate = (line + " " + word).strip()
-        if line and draw.textlength(candidate, font=bold(54)) > 920:
-            draw.text((78, y), line, font=bold(54), fill="white")
-            y += 72
+        if line and draw.textlength(candidate, font=font) > width:
+            lines.append(line)
             line = word
         else:
             line = candidate
     if line:
-        draw.text((78, y), line, font=bold(54), fill="white")
-    if y > 1430:
+        lines.append(line)
+    return lines
+
+
+def image_ad(brief, photo, price, target, scene="offer"):
+    template = _template(brief)
+    dark, light, accent = PALETTES[template % 6]
+    layout = template // 6
+    # Original procedural studio backdrop, no third-party background assets.
+    small = Image.new("RGB", (270, 480))
+    pixels = small.load()
+    cx = (0.38 + 0.06 * layout) * 270
+    for y in range(480):
+        for x in range(270):
+            glow = max(0, 1 - (((x-cx)/220)**2 + ((y-190)/270)**2)**0.5)
+            pixels[x,y] = tuple(round(a+(b-a)*glow) for a,b in zip(dark,light))
+    canvas = small.resize((1080,1920), Image.Resampling.BICUBIC)
+    draw = ImageDraw.Draw(canvas)
+    base = "/usr/share/fonts/truetype/dejavu/DejaVuSans"
+    bold = lambda size: ImageFont.truetype(base + "-Bold.ttf", size)
+    regular = lambda size: ImageFont.truetype(base + ".ttf", size)
+    draw.text((80,100), "DEALRADAR / SCHWEIZ", font=bold(36), fill=accent)
+    draw.line((80,165,920,165), fill=accent, width=2)
+    heading = {"hook":"IM ANGEBOTS-CHECK", "detail":"PRODUKT IM FOKUS", "offer":"AKTUELLER PREIS", "cta":"ANGEBOT ENTDECKEN"}[scene]
+    draw.text((80,205), heading, font=bold(48), fill="white")
+    if photo is not None:
+        with Image.open(photo) as original:
+            original = ImageOps.exif_transpose(original).convert("RGBA")
+            if min(original.size) < 400:
+                raise ValueError("PRODUCT_PHOTO_TOO_SMALL")
+            # Only trim existing transparency; never guess an opaque product mask.
+            alpha = original.getchannel("A")
+            if alpha.getextrema()[0] == 0 and alpha.getbbox():
+                original = original.crop(alpha.getbbox())
+            product = ImageOps.contain(original, (850, 790) if scene != "detail" else (900,850), Image.Resampling.LANCZOS)
+            px = (1080-product.width)//2
+            py = 300+(850-product.height)//2
+            shadow = Image.new("RGBA",canvas.size)
+            sd = ImageDraw.Draw(shadow)
+            sd.rounded_rectangle((px+8,py+22,px+product.width+8,py+product.height+22),radius=35,fill=(0,0,0,100))
+            shadow = shadow.filter(ImageFilter.GaussianBlur(28))
+            canvas.paste(shadow,(0,0),shadow)
+            canvas.paste(product,(px,py),product)
+    else:
+        draw.rounded_rectangle((80,340,940,1120),radius=50,outline=accent,width=3)
+        draw.text((130,480),"SHOPPING",font=bold(94),fill="white")
+        draw.text((130,610),"CHECK",font=bold(135),fill=accent)
+        draw.text((130,880),"Schweizer Angebot",font=regular(48),fill="white")
+    draw = ImageDraw.Draw(canvas)
+    for size in range(60, 30, -2):
+        f = bold(size)
+        lines = _wrap(draw, brief["title"], f, 850)
+        if len(lines)*(size+12) <= 220:
+            break
+    else:
         raise ValueError("PRODUCT_TITLE_OVERFLOW")
-    draw.text((78, 1490), f"CHF {price:.2f}", font=bold(100), fill="#58e4c7")
-    draw.text((78, 1630), "Angebot ansehen", font=bold(52), fill="white")
-    draw.text((78, 1770), "Werbung | Affiliate-Link", font=regular(36), fill="white")
+    for i,line in enumerate(lines):
+        draw.text((80,1160+i*(size+12)),line,font=f,fill="white")
+    price_text = f"CHF {price:.2f}"
+    draw.text((80,1400),price_text,font=_fit(draw,price_text,bold,850,110),fill=accent)
+    draw.rounded_rectangle((80,1540,930,1650),radius=28,fill=accent)
+    cta = "Angebot auf DealRadar ansehen"
+    draw.text((105,1570),cta,font=_fit(draw,cta,bold,800,43),fill=dark)
+    draw.text((80,1690),"Werbung | Affiliate-Link",font=regular(34),fill="white")
     canvas.save(target)
     with Image.open(target) as rendered:
         rendered.verify()
     with Image.open(target) as rendered:
         rendered.load()
-        if rendered.format != "PNG" or rendered.size != (1080, 1920) or rendered.mode != "RGB":
+        if rendered.format != "PNG" or rendered.size != (1080,1920) or rendered.mode != "RGB":
             raise ValueError("IMAGE_TECHNICAL_QA_FAILED")
-        if all(lo == hi for lo, hi in rendered.getextrema()):
+        if all(lo == hi for lo,hi in rendered.getextrema()):
             raise ValueError("IMAGE_BLANK")
 
 
@@ -133,7 +194,7 @@ def produce(manifest, output):
     photo, audio, price = validate(brief, manifest.parent)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha256(json.dumps({"renderer_version": 2, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
+    key = hashlib.sha256(json.dumps({"renderer_version": 15, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
     png, mp4 = output / f"{key}.png", output / f"{key}.mp4"
     report = output / f"{key}.json"
     if report.exists():
@@ -147,17 +208,24 @@ def produce(manifest, output):
                   "status": "IMAGE_EVIDENCE_PENDING", "video_status": "AUDIO_EVIDENCE_MISSING", "publishable": False}
         report.write_text(json.dumps(result, indent=2), encoding="utf-8")
         return result
-    # Animate only the original layout, without changing product geometry or claims.
-    # Three phases: product reveal, price emphasis, stable CTA hold.
-    motion = ("scale=2160:3840,zoompan=z='1+0.025*sin(PI*min(on,240)/240)':"
-              "x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=24")
-    # Photo remains faithful to the underlying real asset. Audio is a supplied,
-    # rights-documented track rather than a fabricated endorsement or voice.
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-loop", "1", "-framerate", "24",
-                    "-i", str(png), "-stream_loop", "-1", "-i", str(audio), "-t", "15",
-                    "-vf", motion, "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p",
-                    "-c:a", "aac", "-movflags", "+faststart", "-threads", "2", str(mp4)],
-                   check=True, timeout=180)
+    # Four independently composed scenes; no invented product angles.
+    import tempfile
+    with tempfile.TemporaryDirectory(dir=output) as work:
+        frames = []
+        for index, scene in enumerate(("hook","detail","offer","cta")):
+            frame = Path(work) / f"{index}.png"
+            image_ad(brief, photo, price, frame, scene=scene)
+            frames.append(frame)
+        args = ["ffmpeg","-nostdin","-v","error","-y"]
+        for frame in frames:
+            args += ["-loop","1","-framerate","24","-i",str(frame)]
+        args += ["-stream_loop","-1","-i",str(audio)]
+        filters = []
+        for i, duration in enumerate((3,4,5,3)):
+            filters.append(f"[{i}:v]scale=2160:3840,zoompan=z='1+0.018*sin(PI*on/{duration*24})':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=24,trim=duration={duration},setpts=PTS-STARTPTS,setsar=1[v{i}]")
+        filters.append("[v0][v1][v2][v3]concat=n=4:v=1:a=0[out]")
+        args += ["-filter_complex_threads","1","-filter_complex",";".join(filters),"-map","[out]","-map","4:a:0","-t","15","-c:v","libx264","-preset","fast","-pix_fmt","yuv420p","-c:a","aac","-movflags","+faststart","-threads","2",str(mp4)]
+        subprocess.run(args,check=True,timeout=180)
     qa = inspect(mp4)
     result = {"id": key, "image": png.name, "video": mp4.name, "image_sha256": _digest(png),
               "video_sha256": _digest(mp4), "technical_qa": qa,
