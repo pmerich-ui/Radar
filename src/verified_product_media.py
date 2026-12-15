@@ -72,7 +72,7 @@ def _receipt(brief, digest, content_key, now):
     }
 
 
-def run(feed, evidence, output, checkout, *, now=None, stage_media=stage, priority_path=None):
+def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, priority_path=None, kind):
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     docs, _ = select_verified(feed, evidence, now=now)
     empty = {"images_rendered": 0, "videos_rendered": 0, "images_staged": 0, "videos_staged": 0}
@@ -80,7 +80,6 @@ def run(feed, evidence, output, checkout, *, now=None, stage_media=stage, priori
         return {"status": "NO_VERIFIED_MEDIA", **empty}
     # One out of three hourly slots targets a short affiliate video, subject
     # to available independent proof and the provider's posting/cooldown gate.
-    kind = "video" if now.hour % 3 == 0 else "image"
     allowed = {x["affiliate_url"] for x in docs}
     proofs = json.loads(Path(evidence).read_text(encoding="utf-8"))
     root = Path(output)
@@ -149,6 +148,19 @@ def run(feed, evidence, output, checkout, *, now=None, stage_media=stage, priori
         if outcome != "DUPLICATE_PREVENTED":
             raise ValueError("UNEXPECTED_HANDOFF_RESULT")
     return {"status": "ALL_MEDIA_ALREADY_CLAIMED", **counts}
+
+
+def run(feed, evidence, output, checkout, *, now=None, stage_media=stage, priority_path=None):
+    now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    preferred = "video" if now.hour % 3 == 0 else "image"
+    options = dict(now=now, stage_media=stage_media, priority_path=priority_path)
+    result = _run_kind(feed, evidence, output, checkout, kind=preferred, **options)
+    # Try the alternate format only when no candidate was rendered.
+    # Never bypass a delivery lock, occupied slot or ambiguous publisher result.
+    if result["status"] == "NO_NEW_VERIFIED_" + preferred.upper():
+        alternate = "image" if preferred == "video" else "video"
+        return _run_kind(feed, evidence, output, checkout, kind=alternate, **options)
+    return result
 
 
 def main():
