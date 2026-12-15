@@ -42,6 +42,14 @@ def rank_proven_rows(rows, priority_path=None):
         return rows
 
 
+def sales_price_rank(row):
+    try:
+        price = float(row.get("search_price", ""))
+    except (ValueError, TypeError):
+        return 4
+    return 0 if 10 <= price <= 25 else 1 if 25 < price <= 50 else 2 if 50 < price <= 150 else 3
+
+
 def _key(brief, kind):
     basis = "|".join((kind, str(brief["merchant_id"]), str(brief["aw_product_id"]), str(brief["price"])))
     return hashlib.sha256(basis.encode("utf-8")).hexdigest()
@@ -78,7 +86,7 @@ def run(feed, evidence, output, checkout, *, now=None, stage_media=stage, priori
     root.mkdir(parents=True, exist_ok=True)
     candidates, seen = [], set()
     with Path(feed).open(encoding="utf-8-sig", newline="") as stream:
-        for row in rank_proven_rows(csv.DictReader(stream), priority_path):
+        for row in sorted(rank_proven_rows(csv.DictReader(stream), priority_path), key=sales_price_rank):
             url = row.get("aw_deep_link")
             if url not in allowed or url in seen:
                 continue
