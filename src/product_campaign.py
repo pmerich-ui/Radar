@@ -133,7 +133,7 @@ def produce(manifest, output):
     photo, audio, price = validate(brief, manifest.parent)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha256(json.dumps(brief, sort_keys=True).encode()).hexdigest()[:24]
+    key = hashlib.sha256(json.dumps({"renderer_version": 2, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
     png, mp4 = output / f"{key}.png", output / f"{key}.mp4"
     report = output / f"{key}.json"
     if report.exists():
@@ -147,11 +147,15 @@ def produce(manifest, output):
                   "status": "IMAGE_EVIDENCE_PENDING", "video_status": "AUDIO_EVIDENCE_MISSING", "publishable": False}
         report.write_text(json.dumps(result, indent=2), encoding="utf-8")
         return result
+    # Animate only the original layout, without changing product geometry or claims.
+    # Three phases: product reveal, price emphasis, stable CTA hold.
+    motion = ("scale=2160:3840,zoompan=z='1+0.025*sin(PI*min(on,240)/240)':"
+              "x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=24")
     # Photo remains faithful to the underlying real asset. Audio is a supplied,
     # rights-documented track rather than a fabricated endorsement or voice.
     subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-loop", "1", "-framerate", "24",
                     "-i", str(png), "-stream_loop", "-1", "-i", str(audio), "-t", "15",
-                    "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p",
+                    "-vf", motion, "-c:v", "libx264", "-preset", "fast", "-pix_fmt", "yuv420p",
                     "-c:a", "aac", "-movflags", "+faststart", "-threads", "2", str(mp4)],
                    check=True, timeout=180)
     qa = inspect(mp4)
