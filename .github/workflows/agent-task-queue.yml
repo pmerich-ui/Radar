@@ -300,7 +300,7 @@ jobs:
           FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
           # The GitHub variable was misconfigured with a credential-like value.
           # Explicitly disable metered requests; live direct merchant checks still run.
-          FIRECRAWL_DAILY_MAX: '0'
+          FIRECRAWL_DAILY_MAX: ${{ vars.FIRECRAWL_DAILY_MAX || '0' }}
           FIRECRAWL_MEDIA_CHECKOUT: media-worktree
         run: |
           # No extra Firecrawl spend unless an explicit daily quota is set.
