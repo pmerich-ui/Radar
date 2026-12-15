@@ -70,8 +70,23 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
     fallback_successes = 0
     diagnostics = Counter()
     with Path(feed).open("r", encoding="utf-8-sig", newline="") as stream:
-        rows = csv.DictReader(stream)
-        for row in rows:
+        from .verified_product_media import sales_price_rank
+        # Interleave merchants within each price band so one retailer cannot
+        # consume the entire independent verification budget.
+        from collections import deque
+        groups = {}
+        for row in csv.DictReader(stream):
+            if row.get("currency") != "CHF" or row.get("in_stock", "").lower() not in {"1", "true", "yes"}:
+                continue
+            groups.setdefault(sales_price_rank(row), {}).setdefault(str(row.get("merchant_id", "")), deque()).append(row)
+        def diversified():
+            for band in sorted(groups):
+                queues = list(groups[band].values())
+                while queues:
+                    for q in queues:
+                        yield q.popleft()
+                    queues = [q for q in queues if q]
+        for row in diversified():
             if counters["checked"] >= limit:
                 break
             if row.get("currency") != "CHF" or row.get("in_stock", "").lower() not in {"1", "true", "yes"}:

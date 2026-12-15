@@ -135,3 +135,8 @@ class VerifiedMediaTests(unittest.TestCase):
             result = run(self.feed, self.proofs, self.output, self.checkout, now=NOW)
         produce.assert_not_called()
         self.assertEqual(result["status"], "NO_VERIFIED_MEDIA")
+
+    def test_affordable_price_priority(self):
+        from src.verified_product_media import sales_price_rank
+        rows = [{"search_price": p} for p in ("699", "49", "19", "99")]
+        self.assertEqual([r["search_price"] for r in sorted(rows, key=sales_price_rank)], ["19", "49", "99", "699"])
