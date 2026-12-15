@@ -194,7 +194,7 @@ def produce(manifest, output):
     photo, audio, price = validate(brief, manifest.parent)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha256(json.dumps({"renderer_version": 15, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
+    key = hashlib.sha256(json.dumps({"renderer_version": 16, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
     png, mp4 = output / f"{key}.png", output / f"{key}.mp4"
     report = output / f"{key}.json"
     if report.exists():
@@ -214,17 +214,32 @@ def produce(manifest, output):
         frames = []
         for index, scene in enumerate(("hook","detail","offer","cta")):
             frame = Path(work) / f"{index}.png"
-            image_ad(brief, photo, price, frame, scene=scene)
+            scene_photo = photo
+            # Optional actual merchant lifestyle/detail photographs, individually hash- and rights-bound.
+            asset_kind = "lifestyle" if scene == "hook" else "macro" if scene == "detail" else None
+            if asset_kind and brief.get(asset_kind + "_rights_evidence"):
+                scene_photo = _local_asset(manifest.parent, brief.get(asset_kind + "_photo", ""),
+                                           brief.get(asset_kind + "_sha256"))
+            image_ad(brief, scene_photo, price, frame, scene=scene)
             frames.append(frame)
         args = ["ffmpeg","-nostdin","-v","error","-y"]
         for frame in frames:
             args += ["-loop","1","-framerate","24","-i",str(frame)]
         args += ["-stream_loop","-1","-i",str(audio)]
+        # Optional rights-cleared recorded narration with matching timed captions.
+        voice = None
+        if brief.get("voice_rights_evidence"):
+            voice = _local_asset(manifest.parent, brief.get("voice", ""), brief.get("voice_sha256"))
+            args += ["-i",str(voice)]
         filters = []
         for i, duration in enumerate((3,4,5,3)):
             filters.append(f"[{i}:v]scale=2160:3840,zoompan=z='1+0.018*sin(PI*on/{duration*24})':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=24,trim=duration={duration},setpts=PTS-STARTPTS,setsar=1[v{i}]")
         filters.append("[v0][v1][v2][v3]concat=n=4:v=1:a=0[out]")
-        args += ["-filter_complex_threads","1","-filter_complex",";".join(filters),"-map","[out]","-map","4:a:0","-t","15","-c:v","libx264","-preset","fast","-pix_fmt","yuv420p","-c:a","aac","-movflags","+faststart","-threads","2",str(mp4)]
+        audio_map = "4:a:0"
+        if voice:
+            filters.append("[4:a]volume=0.16[music];[5:a]highpass=f=80,acompressor=threshold=0.125:ratio=3,apad[voice];[music][voice]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.85[aout]")
+            audio_map = "[aout]"
+        args += ["-filter_complex_threads","1","-filter_complex",";".join(filters),"-map","[out]","-map",audio_map,"-t","15","-c:v","libx264","-preset","fast","-pix_fmt","yuv420p","-c:a","aac","-movflags","+faststart","-threads","2",str(mp4)]
         subprocess.run(args,check=True,timeout=180)
     qa = inspect(mp4)
     result = {"id": key, "image": png.name, "video": mp4.name, "image_sha256": _digest(png),
