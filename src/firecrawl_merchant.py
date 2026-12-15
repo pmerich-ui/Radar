@@ -15,6 +15,7 @@ from pathlib import Path
 import socket
 import subprocess
 from urllib.parse import urlsplit
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, build_opener
 from .awin_promotions import NoRedirect
 
@@ -136,5 +137,21 @@ class FirecrawlFallback:
             if len(html.encode("utf-8")) > MAX_RESPONSE:
                 raise ValueError("FIRECRAWL_HTML_TOO_LARGE")
             return html
-        except (OSError, json.JSONDecodeError, TypeError) as exc:
-            raise ValueError("FIRECRAWL_NETWORK_OR_RESPONSE_FAILED") from None
+        except HTTPError as exc:
+            # Never log HTTP bodies, headers or tokens; status-only diagnostics.
+            status = exc.code
+            if status in (401, 403):
+                reason = "FIRECRAWL_AUTHORIZATION_FAILED"
+            elif status == 402:
+                reason = "FIRECRAWL_PROVIDER_CREDITS_EXHAUSTED"
+            elif status == 429:
+                reason = "FIRECRAWL_PROVIDER_RATE_LIMITED"
+            elif 500 <= status <= 599:
+                reason = "FIRECRAWL_PROVIDER_SERVER_ERROR"
+            else:
+                reason = "FIRECRAWL_PROVIDER_HTTP_ERROR"
+            raise ValueError(reason) from None
+        except (URLError, TimeoutError, ConnectionError, OSError) as exc:
+            raise ValueError("FIRECRAWL_TRANSPORT_FAILED") from None
+        except (json.JSONDecodeError, TypeError, UnicodeError) as exc:
+            raise ValueError("FIRECRAWL_MALFORMED_RESPONSE") from None
