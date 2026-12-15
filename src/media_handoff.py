@@ -81,7 +81,10 @@ def stage(video, receipt, checkout, qa=inspect, git_call=git):
         else:
             # An expired, never-claimed asset cannot be delivered by the worker.
             # Allow fresh verified media to replace it without touching any locks.
-            previous_at = datetime.fromisoformat(previous["approved_at"].replace("Z", "+00:00"))
+            try:
+                previous_at = datetime.fromisoformat(previous["approved_at"].replace("Z", "+00:00"))
+            except (KeyError, ValueError, TypeError, AttributeError):
+                raise ValueError("READY_SLOT_OCCUPIED") from None
             if previous_at.tzinfo is None or datetime.now(timezone.utc) - previous_at <= timedelta(hours=24):
                 raise ValueError("READY_SLOT_OCCUPIED")
     public = {k:evidence[k] for k in ("sha256","channel_handle","approved_at","caption","affiliate_ad",*FLAGS,*AFFILIATE_FLAGS,"content_key") if k in evidence}
