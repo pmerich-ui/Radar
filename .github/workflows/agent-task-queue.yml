@@ -22,6 +22,7 @@ on:
       - 'src/awin_enhanced_feed.py'
       - 'src/awin_ch_feed_aggregator.py'
       - 'src/verified_product_media.py'
+      - 'src/product_campaign.py'
       - 'src/media_handoff.py'
       - 'src/buffer_worker.py'
       - 'src/buffer_second_channel.py'
