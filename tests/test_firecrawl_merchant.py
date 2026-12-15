@@ -1,4 +1,5 @@
 import io
+from urllib.error import HTTPError, URLError
 import json
 import tempfile
 import unittest
@@ -106,8 +107,36 @@ class FirecrawlMerchantTests(unittest.TestCase):
             raise OSError("offline")
         provider = FirecrawlFallback(self.root, limit=1, token="secret", opener=offline,
                                      git=self.git, now=NOW)
-        with self.assertRaisesRegex(ValueError, "FIRECRAWL_NETWORK_OR_RESPONSE_FAILED"):
+        with self.assertRaisesRegex(ValueError, "FIRECRAWL_TRANSPORT_FAILED"):
             provider(URL, {"shop.example"}, lambda url: True)
         self.assertEqual(len(self.events), 4)
         with self.assertRaisesRegex(ValueError, "FIRECRAWL_DAILY_QUOTA_EXHAUSTED"):
             provider(URL, {"shop.example"}, lambda url: True)
+
+    def test_http_errors_are_classified_without_logging_sensitive_response(self):
+        from io import BytesIO
+        for status, code in ((401, "FIRECRAWL_AUTHORIZATION_FAILED"),
+                             (403, "FIRECRAWL_AUTHORIZATION_FAILED"),
+                             (402, "FIRECRAWL_PROVIDER_CREDITS_EXHAUSTED"),
+                             (429, "FIRECRAWL_PROVIDER_RATE_LIMITED"),
+                             (503, "FIRECRAWL_PROVIDER_SERVER_ERROR"),
+                             (400, "FIRECRAWL_PROVIDER_HTTP_ERROR")):
+            with self.subTest(status=status), tempfile.TemporaryDirectory() as tmp:
+                def reject(req, timeout):
+                    raise HTTPError(req.full_url, status, "private body", {},
+                                    BytesIO(b"secret provider details"))
+                service = FirecrawlFallback(tmp, limit=1, token="secret",
+                                             opener=reject, git=self.git, now=NOW)
+                with self.assertRaisesRegex(ValueError, "^" + code + "$"):
+                    service(URL, {"shop.example"}, lambda url: True)
+
+    def test_malformed_provider_response_is_classified(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            class BadResponse(_Response):
+                def read(self, size):
+                    return b"{not json"
+            service = FirecrawlFallback(tmp, limit=1, token="secret",
+                                         opener=lambda req, timeout: BadResponse({}),
+                                         git=self.git, now=NOW)
+            with self.assertRaisesRegex(ValueError, "^FIRECRAWL_MALFORMED_RESPONSE$"):
+                service(URL, {"shop.example"}, lambda url: True)
