@@ -20,9 +20,9 @@ if(image){const img=el("img");img.src=image.href;img.alt=o.name;img.loading="laz
 if(Number.isFinite(o.previous_price)&&o.previous_price>o.price){card.append(el("p","Vorher "+money(o.previous_price)+" · "+Math.floor((1-o.price/o.previous_price)*100)+" % günstiger"))}
 card.append(el("p","Lieferbar laut Prüfung · "+new Date(checked).toLocaleString("de-CH",{timeZone:"Europe/Zurich"})),el("p","Werbung · Affiliate-Link"));
 const a=el("a","Jetzt Angebot ansehen");
-if(params.get("src")==="dy3ko4nveu0o" && /^[a-f0-9]{24}$/.test(o.id||"") && ["/pclick.php","/cread.php"].includes(link.pathname)){
+if(params.get("src")==="dy3ko4nveu0o" && /^[a-f0-9]{24}$/.test(o.id||"") && link.pathname==="/cread.php" && link.searchParams.getAll("awinaffid").length===1 && link.searchParams.get("awinaffid")==="3142204" && /^[1-9][0-9]{0,11}$/.test(link.searchParams.get("awinmid")||"") && link.searchParams.getAll("awinmid").length===1 && link.searchParams.getAll("ued").length===1 && safe(link.searchParams.get("ued")) && !link.hash && !link.port){
 // Use the existing Awin attribution convention only when no clickref is present.
-if(!link.searchParams.has("clickref")) link.searchParams.set("clickref","dr-dy3ko4nveu0o-"+o.id);
+if(!link.searchParams.has("clickref") && !link.searchParams.has("clickref2")) link.searchParams.set("clickref","dr_p_"+o.id);
 }
 a.href=link.href;a.rel="sponsored noopener noreferrer";a.className="button";card.append(a);cards.push({card,id:o.id,price:o.price,search:(o.name+" "+o.merchant).toLocaleLowerCase("de-CH")});
 }
