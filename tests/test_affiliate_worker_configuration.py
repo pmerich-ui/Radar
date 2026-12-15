@@ -14,8 +14,9 @@ class AffiliateWorkerConfigurationTests(unittest.TestCase):
 
     def test_workflow_does_not_echo_unsafe_repo_variable(self):
         content = WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn("FIRECRAWL_DAILY_MAX: '0'", content)
-        self.assertNotIn("vars.FIRECRAWL_DAILY_MAX", content)
+        self.assertIn("FIRECRAWL_DAILY_MAX: ${{ vars.FIRECRAWL_DAILY_MAX == '1' && '1' || '0' }}", content)
+        self.assertEqual(content.count("vars.FIRECRAWL_DAILY_MAX"), 1)
+        self.assertNotIn("FIRECRAWL_DAILY_MAX: ${{ vars.FIRECRAWL_DAILY_MAX }}", content)
 
     def test_product_first_scheduler_preserves_single_publisher(self):
         content = WORKFLOW.read_text(encoding="utf-8")
