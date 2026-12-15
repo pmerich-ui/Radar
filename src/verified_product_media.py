@@ -56,11 +56,12 @@ def _key(brief, kind):
 
 
 def _receipt(brief, digest, content_key, now):
+    offer_id = hashlib.sha256((str(brief["merchant_id"]) + ":" + str(brief["aw_product_id"])).encode()).hexdigest()[:24]
     caption = ("Werbung | Affiliate-Link · " + brief["title"][:130] +
                " bei " + brief["merchant"][:55] + " · CHF " +
                format(float(brief["price"]), ".2f") +
                ". Geprüftes Angebot auf DealRadar Schweiz. Preise können sich ändern. "
-               "Angebot: https://pmerich-ui.github.io/Radar/?src=dy3ko4nveu0o")
+               "Angebot: https://pmerich-ui.github.io/Radar/?src=dy3ko4nveu0o&offer=" + offer_id + "#angebote")
     return {
         "sha256": digest, "channel_handle": TARGET, "content_key": content_key,
         "approved_at": now.isoformat(), "caption": caption,
