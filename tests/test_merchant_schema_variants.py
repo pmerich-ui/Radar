@@ -173,3 +173,9 @@ class SchemaVariantTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class NestedProductTest(unittest.TestCase):
+    def test_only_page_main_entity(self):
+        page = {"@type":"WebPage", "mainEntity":product()}
+        self.assertEqual(len(extract(markup(page),URL)), 1)
+        self.assertFalse(extract(markup({"@type":"WebPage","relatedLink":product()}),URL))

@@ -1,0 +1,54 @@
+"""Record public operating counts after publication, never retry a mutation."""
+import json
+import os
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from .buffer_worker import git
+
+
+def record(root, now):
+    path = root / "state/hourly-health.json"
+    state = json.loads(path.read_text()) if path.exists() else {}
+    temp = Path(os.environ["RUNNER_TEMP"])
+    window = int(now.timestamp()) // 21600
+    if "--audit-due" in sys.argv:
+        if state.get("audit_window") == window:
+            raise SystemExit(1)
+        (temp / "audit-window").write_text(str(window))
+        return
+    if (temp / "audit-window").exists():
+        state["audit_window"] = int((temp / "audit-window").read_text())
+    if git(root,"rev-list","--count","origin/dealradar-media..HEAD").stdout.strip() != "0":
+        raise SystemExit("Unpushed media changes require reconciliation")
+    def read(name):
+        file = temp / name
+        return json.loads(file.read_text()) if file.is_file() else {}
+    media, delivery = read("media-result.json"), read("delivery-result.json")
+    scheduled = os.environ.get("GITHUB_EVENT_NAME") == "schedule"
+    last = state.get("last_schedule")
+    gap = scheduled and last and (now - datetime.fromisoformat(last)).total_seconds() > 7200
+    status = delivery.get("status", "MISSING")
+    empty = 0 if status == "SCHEDULED" else state.get("without_new_schedule", 0) + int(scheduled)
+    item = dict(at=now.isoformat(), run=os.environ["GITHUB_RUN_ID"], scheduled=scheduled,
+                delivery=status, images=media.get("images_rendered"), videos=media.get("videos_rendered"),
+                catalog_sync=(temp / "catalog-synced.flag").is_file(), gap=bool(gap))
+    state.update(last_schedule=now.isoformat() if scheduled else last,
+                 without_new_schedule=empty, history=(state.get("history", [])+[item])[-48:])
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(state, indent=2)+"\n")
+    git(root,"add","--","state/hourly-health.json")
+    git(root,"-c","user.name=DealRadar","-c","user.email=41898282+github-actions[bot]@users.noreply.github.com",
+        "commit","--only","-m","Record hourly production outcome","--","state/hourly-health.json")
+    git(root,"push","origin","HEAD:dealradar-media")
+    print(json.dumps(item))
+    if gap:
+        print("::warning::Scheduled production interval exceeded two hours")
+    if empty == 6:
+        print("::warning::Six scheduled runs without a new Buffer schedule")
+    if not item["catalog_sync"] or not media or not delivery or (scheduled and empty >= 24):
+        raise SystemExit("Production evidence missing or 24 idle runs")
+
+
+if __name__ == "__main__":
+    record(Path("media-worktree"), datetime.now(timezone.utc))

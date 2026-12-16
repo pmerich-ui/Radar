@@ -16,7 +16,7 @@ import subprocess
 
 from .verified_offer_catalog import select_verified
 from .product_campaign import produce
-from .media_handoff import stage
+from .media_handoff import stage, expired_reservation
 from .buffer_worker import TARGET
 
 
@@ -61,7 +61,7 @@ def seasonal_rank(row, now):
 
 
 def _key(brief, kind):
-    basis = "|".join((kind, str(brief["merchant_id"]), str(brief["aw_product_id"]), str(brief["price"])))
+    basis = "|".join((kind, str(brief["merchant_id"]), str(brief["aw_product_id"]), format(float(brief["price"]), ".2f")))
     return hashlib.sha256(basis.encode("utf-8")).hexdigest()
 
 
@@ -73,7 +73,7 @@ def _receipt(brief, digest, content_key, now):
                ". Geprüftes Angebot auf DealRadar Schweiz. Preise können sich ändern. "
                "Angebot: https://pmerich-ui.github.io/Radar/?src=dy3ko4nveu0o&offer=" + offer_id + "#angebote")
     return {
-        "sha256": digest, "channel_handle": TARGET, "content_key": content_key,
+        "offer_id": offer_id, "sha256": digest, "channel_handle": TARGET, "content_key": content_key,
         "approved_at": now.isoformat(), "caption": caption,
         "affiliate_ad": True, "rights_verified": True, "facts_verified": True,
         "publication_authorized": True, "price_verified": True,
@@ -95,7 +95,7 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
     root = Path(output)
     root.mkdir(parents=True, exist_ok=True)
     candidates, seen = [], set()
-    render_failures = 0
+    render_failures = attempts = 0
     with Path(feed).open(encoding="utf-8-sig", newline="") as stream:
         for row in sorted(rank_proven_rows(csv.DictReader(stream), priority_path), key=lambda row: (sales_price_rank(row), seasonal_rank(row, now))):
             url = row.get("aw_deep_link")
@@ -108,8 +108,17 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
                 continue
             brief = dict(proof, title=row["product_name"], merchant=row["merchant_name"], currency="CHF")
             content_key = _key(brief, kind)
-            if (Path(checkout) / "content-locks" / (content_key + ".json")).exists():
+            # Preserve locks written before prices were normalised.
+            price = format(float(brief["price"]), ".2f")
+            aliases = {price, price.rstrip("0").rstrip("."), str(float(price)), str(brief["price"])}
+            keys = {hashlib.sha256("|".join((kind, str(brief["merchant_id"]), str(brief["aw_product_id"]), value)).encode()).hexdigest()
+                    for value in aliases}
+            if any((Path(checkout) / "content-locks" / (k + ".json")).exists()
+                   and (k != content_key or not expired_reservation(checkout, k)) for k in keys):
                 continue
+            if attempts >= (3 if kind == "video" else 50):
+                break
+            attempts += 1
             try:
                 if kind == "video":
                     # Original, programmatically synthesized audio; no third-party music.
@@ -152,7 +161,13 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
             continue
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json",
                                          dir=Path(evidence).parent) as temporary:
-            json.dump(_receipt(brief, digest, content_key, now), temporary)
+            receipt = _receipt(brief, digest, content_key, now)
+            offer = next((o for o in docs if o["id"] == receipt["offer_id"] and o["affiliate_url"] == brief["affiliate_url"]), None)
+            if offer is None:
+                continue
+            receipt.update(price_chf=offer["price"], expires_at=offer["expires_at"],
+                           link_sha256=hashlib.sha256(offer["affiliate_url"].encode()).hexdigest())
+            json.dump(receipt, temporary)
             temporary.flush()
             try:
                 outcome = stage_media(media, temporary.name, checkout)

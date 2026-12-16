@@ -90,7 +90,7 @@ def configure_destination(target=TARGET):
         for c in channels:
             if str(c.get("service", "")).lower()=="tiktok" and target in {str(c.get("name", "")).lstrip("@"),str(c.get("displayName", "")).lstrip("@")} and c.get("isQueuePaused") is not True:
                 matches.append((org["id"],c["id"]))
-    if len(matches)!=1:
+    if target != TARGET or matches != [("6aeccbd04fd516ebbbb34ca0", "6b165be45ead0a865d40cec8")]:
         raise ValueError("EXACT_TARGET_CHANNEL_UNAVAILABLE")
     buffer_delivery.ORG,buffer_delivery.CHANNEL=matches[0]
 
@@ -129,6 +129,27 @@ def persist(root, marker, status, digest, delivery=None):
     git(root,"push","origin","HEAD:refs/heads/dealradar-media")
 
 
+def current_offer(receipt, catalog=None, now=None):
+    """Require a fresh matching public record for the exact advertised product."""
+    now = now or datetime.now(timezone.utc)
+    try:
+        if catalog is None:
+            if os.getenv("GITHUB_ACTIONS") == "true" and not (Path(os.environ["RUNNER_TEMP"]) / "catalog-synced.flag").is_file():
+                return False
+            catalog = json.loads(Path("docs/offers.json").read_text())
+        matches = [o for o in catalog if o["id"] == receipt["offer_id"]]
+        if len(matches) != 1:
+            return False
+        offer = matches[0]
+        return (offer["currency"] == "CHF" and offer["available"] is True
+                and offer["price"] == receipt["price_chf"] > 0
+                and hashlib.sha256(offer["affiliate_url"].encode()).hexdigest() == receipt["link_sha256"]
+                and datetime.fromisoformat(offer["checked_at"]) <= now
+                < min(datetime.fromisoformat(offer["expires_at"]), datetime.fromisoformat(receipt["expires_at"])))
+    except (KeyError, ValueError, TypeError, OSError, AttributeError):
+        return False
+
+
 def run(root):
     root = Path(root).resolve()
     receipt = root/"ready/receipt.json"
@@ -148,7 +169,11 @@ def run(root):
         return "MEDIA_HASH_MISMATCH"
     marker = root/"delivery-locks"/(digest+".json")
     if marker.exists():
+        if json.loads(marker.read_text()).get("status") != "SCHEDULED":
+            return "RECONCILIATION_REQUIRED"
         return "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY"
+    if evidence.get("affiliate_ad") and not current_offer(evidence):
+        return "OFFER_RECHECK_REQUIRED"
     try:
         approved = datetime.fromisoformat(evidence.get("approved_at", "").replace("Z", "+00:00"))
         if approved.tzinfo is None or not timedelta(0) <= datetime.now(timezone.utc)-approved <= timedelta(hours=24):
@@ -207,14 +232,10 @@ if __name__ == "__main__":
     args=p.parse_args()
     try:
         primary_status = run(args.media_checkout)
-        # A single process and a single scheduled worker own all mutations.
-        # Secondary is attempted only after primary is durably confirmed.
-        if primary_status in ("SCHEDULED", "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY"):
-            from .buffer_second_channel import run_secondary
-            secondary_status = run_secondary(args.media_checkout)
-        else:
-            secondary_status = "SECONDARY_PRIMARY_NOT_CONFIRMED"
-        print(json.dumps({"status": primary_status, "secondary_status": secondary_status}))
+        print(json.dumps({"status": primary_status}))
+        if primary_status not in {"SCHEDULED", "NO_APPROVED_MEDIA", "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY",
+                                  "PUBLICATION_ROLLING_LIMIT", "TIKTOK_PROVIDER_COOLDOWN"}:
+            raise SystemExit(2)
     except Exception as exc:
         print(json.dumps({"status":"BLOCKED","error_type":type(exc).__name__}))
         raise SystemExit(2)

@@ -172,11 +172,9 @@ def main():
         if result.get("verified_posts"):
             from .publication_evidence_store import persist_verified
             result["durable_publication_evidence"] = persist_verified(args.media_checkout, result)
-        second = audit(args.media_checkout, channel_handle="erco227")
-        if second.get("verified_posts"):
-            from .publication_evidence_store import persist_verified
-            second["durable_publication_evidence"] = persist_verified(args.media_checkout, second)
-        print(json.dumps({"primary": result, "secondary": second}, sort_keys=True))
+        print(json.dumps({"primary": result}, sort_keys=True))
+        if result.get("status") in {"PROVIDER_HISTORY_UNVERIFIED", "BUFFER_CONFIGURATION_MISSING"}:
+            return 2
     except Exception as exc:
         print(json.dumps({"status": "LOCK_HISTORY_INVALID", "error_type": type(exc).__name__}))
         return 2

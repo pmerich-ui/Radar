@@ -99,7 +99,13 @@ jobs:
           git add -A queue/pending queue/results reports/status.md reports/coo_status.json reports/coo_dispatch.json
           if ! git diff --cached --quiet; then
             git commit -m 'Record DealRadar task queue receipts'
-            git push
+            for attempt in 1 2 3; do
+              if git push origin HEAD:main; then exit 0; fi
+              git fetch origin main
+              git rebase origin/main || exit 1
+              sleep "$attempt"
+            done
+            exit 1
           fi
 
   buffer-delivery:
@@ -409,12 +415,13 @@ jobs:
         continue-on-error: true
         run: |
           if [ -f "$RUNNER_TEMP/catalog-synced.flag" ]; then
+            set -o pipefail
             python -m src.verified_product_media \
               --feed "$RUNNER_TEMP/awin-products.csv" \
               --evidence "$RUNNER_TEMP/verified-product-evidence.json" \
               --out "$RUNNER_TEMP/verified-campaigns" \
               --media-checkout media-worktree \
-              --priority "$RUNNER_TEMP/awin-merchant-priority.json"
+              --priority "$RUNNER_TEMP/awin-merchant-priority.json" | tee "$RUNNER_TEMP/media-result.json"
           else
             echo VERIFIED_AFFILIATE_MEDIA_REQUIRES_PUBLIC_CATALOG
           fi
@@ -427,7 +434,9 @@ jobs:
         if: ${{ !cancelled() && success() }}
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
-        run: python -m src.buffer_worker media-worktree
+        run: |
+          set -o pipefail
+          python -m src.buffer_worker media-worktree | tee "$RUNNER_TEMP/delivery-result.json"
       - name: Audit Buffer status without claiming public TikTok publication
         if: ${{ !cancelled() }}
         continue-on-error: true
@@ -436,11 +445,12 @@ jobs:
         run: |
           # Keep within Buffer's no-additional-cost API allowance.
           # Four bounded, read-only checks daily. No competing publisher.
-          case "$(date -u +%H)" in
-            03|09|15|21)
+          # Audit on the first available run of each six-hour window.
+          if python -m src.production_health --audit-due; then
               python -m src.publication_verifier media-worktree
-              ;;
-            *)
+          else
               echo BUFFER_PUBLIC_AUDIT_DEFERRED_TO_SIX_HOURLY
-              ;;
-          esac
+          fi
+      - name: Record production evidence separately from CI
+        if: ${{ !cancelled() }}
+        run: python -m src.production_health

@@ -64,7 +64,7 @@ class EnhancedFeedTest(unittest.TestCase):
         with self.feed.open("w", encoding="utf-8", newline="") as out:
             writer = csv.DictWriter(out, fieldnames=self.columns)
             writer.writeheader()
-            writer.writerow({"merchant_id": "999", "aw_product_id": "old", "currency": "CHF",
+            writer.writerow({"merchant_id": "999", "aw_product_id": "1", "currency": "CHF",
                              "in_stock": "true", "search_price": "15.00",
                              "merchant_deep_link": "https://older.example/product/1",
                              "aw_deep_link": "https://www.awin1.com/pclick.php?p=1&a=3142204&m=999",

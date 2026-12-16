@@ -27,7 +27,7 @@ class AffiliateWorkerConfigurationTests(unittest.TestCase):
 
     def test_periodic_publication_audit(self):
         content = WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn("03|09|15|21)", content)
+        self.assertIn("python -m src.production_health --audit-due", content)
         self.assertIn("python -m src.publication_verifier media-worktree", content)
 
 if __name__ == "__main__":

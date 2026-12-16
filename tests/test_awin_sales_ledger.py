@@ -15,7 +15,7 @@ NOW = datetime(2026, 12, 11, tzinfo=timezone.utc)
 
 
 def row(tx, advertiser="42", status="pending", amount="1.25", currency="CHF"):
-    return {"id": tx, "advertiserId": advertiser, "commissionStatus": status,
+    return {"type": "Sale", "id": tx, "advertiserId": advertiser, "commissionStatus": status,
             "commissionAmount": {"currency": currency, "amount": amount}}
 
 

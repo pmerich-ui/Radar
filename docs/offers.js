@@ -24,20 +24,34 @@ if(params.get("src")==="dy3ko4nveu0o" && /^[a-f0-9]{24}$/.test(o.id||"") && link
 // Use the existing Awin attribution convention only when no clickref is present.
 if(!link.searchParams.has("clickref") && !link.searchParams.has("clickref2")) link.searchParams.set("clickref","dr_p_"+o.id);
 }
-a.href=link.href;a.rel="sponsored noopener noreferrer";a.className="button";card.append(a);cards.push({card,id:o.id,price:o.price,search:(o.name+" "+o.merchant).toLocaleLowerCase("de-CH")});
+if(params.get("src")==="dy3ko4nveu0o" && /^[a-f0-9]{24}$/.test(o.id||"") && link.pathname==="/pclick.php" &&
+   link.searchParams.get("a")==="3142204" && ["a","m","p"].every(k=>link.searchParams.getAll(k).length===1 && /^[1-9][0-9]{0,23}$/.test(link.searchParams.get(k))) &&
+   !link.hash && !link.port && !link.searchParams.has("clickref") && !link.searchParams.has("clickref2")) link.searchParams.set("clickref","dr_p_"+o.id);
+a.addEventListener("click",event=>{if(Date.now()>=expires){event.preventDefault();render()}});
+a.href=link.href;a.rel="sponsored noopener noreferrer";a.className="button";card.append(a);cards.push({card,expires,id:o.id,price:o.price,search:(o.name+" "+o.merchant).toLocaleLowerCase("de-CH")});
 }
 const search=document.getElementById("offer-search"),sort=document.getElementById("offer-sort"),count=document.getElementById("offer-count");
+let limit=100;
 function render(){
 const q=(search?.value||"").trim().toLocaleLowerCase("de-CH");
-const list=cards.filter(x=>x.search.includes(q));
+const list=cards.filter(x=>x.expires>Date.now()&&x.search.includes(q));
 if(sort?.value==="asc")list.sort((a,b)=>a.price-b.price);
 if(sort?.value==="desc")list.sort((a,b)=>b.price-a.price);
 if(sort?.value==="default" && selected)list.sort((a,b)=>Number(b.id===selected)-Number(a.id===selected));
-if(count)count.textContent=list.length+" Angebote"+(list.length>100?" (erste 100 angezeigt)":"");
-if(list.length)root.replaceChildren(...list.slice(0,100).map(x=>x.card));
+if(count)count.textContent=list.length+(list.length===1?" Angebot":" Angebote");
+if(list.length)root.replaceChildren(...list.slice(0,limit).map(x=>x.card));
 else if(cards.length)root.replaceChildren(el("p","Keine passenden Angebote gefunden."));
 else root.replaceChildren(fallback);
+if(selected&&!cards.some(x=>x.id===selected&&x.expires>Date.now()))root.prepend(el("p","Dieses Angebot ist nicht mehr verfügbar."));
+if(list.length>limit){
+ const more=el("button","Weitere Angebote anzeigen");
+ more.addEventListener("click",()=>{limit+=100;render()});
+ root.append(more);
+}
 }
 search?.addEventListener("input",render);sort?.addEventListener("change",render);render();
+for(const expiry of new Set(cards.map(x=>x.expires)))setTimeout(render,Math.max(0,expiry-Date.now()+5));
+document.addEventListener("visibilitychange",render);
+if(selected){const match=cards.find(x=>x.id===selected);if(match){match.card.tabIndex=-1;match.card.focus()}}
 }catch{if(fallback&&!root.contains(fallback))root.replaceChildren(fallback)}
 })();

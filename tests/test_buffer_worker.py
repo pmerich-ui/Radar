@@ -47,9 +47,9 @@ class WorkerTest(unittest.TestCase):
 
     def test_existing_lock_never_repeats(self):
         digest=self.ready();(self.root/"delivery-locks").mkdir()
-        (self.root/"delivery-locks"/(digest+".json")).write_text("{}")
+        (self.root/"delivery-locks"/(digest+".json")).write_text(json.dumps({"status":"CLAIMED"}))
         with patch("src.buffer_worker.deliver") as delivery:
-            self.assertEqual(run(self.root),"EXISTING_DELIVERY_LOCK_RECONCILE_ONLY")
+            self.assertEqual(run(self.root),"RECONCILIATION_REQUIRED")
             delivery.assert_not_called()
 
     def test_expired_locked_media_never_republishes(self):
@@ -59,9 +59,9 @@ class WorkerTest(unittest.TestCase):
         data["approved_at"]="2000-01-01T00:00:00+00:00"
         receipt.write_text(json.dumps(data))
         (self.root/"delivery-locks").mkdir()
-        (self.root/"delivery-locks"/(digest+".json")).write_text("{}")
+        (self.root/"delivery-locks"/(digest+".json")).write_text(json.dumps({"status":"CLAIMED"}))
         with patch("src.buffer_worker.deliver") as delivery:
-            self.assertEqual(run(self.root),"EXISTING_DELIVERY_LOCK_RECONCILE_ONLY")
+            self.assertEqual(run(self.root),"RECONCILIATION_REQUIRED")
             delivery.assert_not_called()
 
     def test_lock_push_failure_stops_delivery(self):
@@ -97,10 +97,10 @@ class DestinationTest(unittest.TestCase):
         from src import buffer_delivery
         def mock(query, variables=None):
             if 'account' in query:
-                return {'account':{'organizations':[{'id':'org-fixture'}]}}
-            self.assertIn('organizationId: "org-fixture"',query)
+                return {'account':{'organizations':[{'id':'6aeccbd04fd516ebbbb34ca0'}]}}
+            self.assertIn('organizationId: "6aeccbd04fd516ebbbb34ca0"',query)
             self.assertNotIn('displayName',query)
-            return {'channels':[{'id':'right','name':'dy3ko4nveu0o','service':'tiktok','isQueuePaused':False},{'id':'wrong','name':'erco227','service':'tiktok'}]}
+            return {'channels':[{'id':'6b165be45ead0a865d40cec8','name':'dy3ko4nveu0o','service':'tiktok','isQueuePaused':False},{'id':'wrong','name':'erco227','service':'tiktok'}]}
         with patch('src.buffer_api.call',side_effect=mock),patch('src.buffer_delivery.ORG',''),patch('src.buffer_delivery.CHANNEL',''):
             configure_destination()
-            self.assertEqual(buffer_delivery.CHANNEL,'right')
+            self.assertEqual(buffer_delivery.CHANNEL,'6b165be45ead0a865d40cec8')

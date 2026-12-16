@@ -225,9 +225,18 @@ def run(merchants_path, feed_path, token, *, now=None, reader=_fetch):
     # Stable rotation through the full merchant × locale matrix. Using
     # hour modulo both dimensions skipped combinations when sizes shared a
     # divisor. Retain exactly one feed request per hourly run.
-    merchants = sorted({str(m["advertiser_id"]): m for m in (regional or merchants)}.values(),
+    # Give CH feeds three slots in four, reserving one for other joined merchants.
+    others = [m for m in merchants if m not in regional]
+    tick = now.toordinal() * 24 + now.hour
+    pool = regional or merchants
+    if others and regional:
+        if tick % 4 == 3:
+            pool, tick = others, tick // 4
+        else:
+            tick -= tick // 4
+    merchants = sorted({str(m["advertiser_id"]): m for m in pool}.values(),
                        key=lambda m: str(m["advertiser_id"]))
-    hour = now.toordinal() * 24 + now.hour
+    hour = tick
     selected = merchants[hour % len(merchants)]
     merchant_id = str(selected["advertiser_id"])
     locale = LOCALES[(hour // len(merchants)) % len(LOCALES)]
@@ -255,6 +264,11 @@ def run(merchants_path, feed_path, token, *, now=None, reader=_fetch):
             seasonal_rank({"product_name": item["title"]}, now),
             Decimal(item["price"]), item["id"]))
         eligible_count = len(candidates)
+        if eligible_count > 2 * MAX_LINKS:
+            cycle = hour // (len(merchants) * len(LOCALES))
+            # Keep the leading affordable offer and rotate the two discovery slots.
+            start = cycle * (MAX_LINKS - 1) % (eligible_count - 1) + 1
+            candidates = candidates[:1] + candidates[start:] + candidates[1:start]
         candidates = candidates[:MAX_LINKS]
         confirmed = []
         link_failures = 0

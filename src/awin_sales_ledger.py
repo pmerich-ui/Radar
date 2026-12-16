@@ -60,6 +60,8 @@ def connect(encrypted: bytes | None, key: bytes) -> sqlite3.Connection:
             first_seen TEXT NOT NULL,
             last_seen TEXT NOT NULL
         )""")
+        db.execute("CREATE TABLE IF NOT EXISTS sale_ids (id TEXT PRIMARY KEY)")
+        db.execute("CREATE TABLE IF NOT EXISTS attribution_links (id TEXT PRIMARY KEY, url TEXT NOT NULL)")
         db.execute("""CREATE TABLE IF NOT EXISTS commission_history (
             event_id INTEGER PRIMARY KEY AUTOINCREMENT,
             transaction_id TEXT NOT NULL,
@@ -112,14 +114,22 @@ def apply_transactions(db: sqlite3.Connection, rows: list[dict], observed_at: st
     if not isinstance(rows, list) or len(rows) > 200000:
         raise ValueError("INVALID_TRANSACTION_BATCH")
     unique: dict[str, tuple] = {}
+    sales = {}
     for row in rows:
         entry = normalize(row)
         if entry[0] in unique and unique[entry[0]] != entry:
+            raise ValueError("CONFLICTING_DUPLICATE_TRANSACTION")
+        sale = str(row.get("type", "")).lower() in {"sale", "mobile sale"}
+        if sales.setdefault(entry[0], sale) != sale:
             raise ValueError("CONFLICTING_DUPLICATE_TRANSACTION")
         unique[entry[0]] = entry
     inserted = changed = 0
     with db:
         for tx_id, advertiser, status, currency, amount in unique.values():
+            if sales[tx_id]:
+                db.execute("INSERT OR IGNORE INTO sale_ids VALUES (?)", (tx_id,))
+            else:
+                db.execute("DELETE FROM sale_ids WHERE id=?", (tx_id,))
             previous = db.execute(
                 "SELECT advertiser_id, commission_status, commission_currency, commission_amount "
                 "FROM transactions WHERE transaction_id=?", (tx_id,)
@@ -149,7 +159,7 @@ def merchant_priority(db: sqlite3.Connection) -> list[dict]:
     results: dict[str, dict] = {}
     for advertiser, currency, amount in db.execute(
         "SELECT advertiser_id, commission_currency, commission_amount "
-        "FROM transactions WHERE commission_status='approved'"):
+        "FROM transactions WHERE transaction_id IN (SELECT id FROM sale_ids) AND CAST(commission_amount AS REAL)>0 AND commission_status='approved'"):
         if not advertiser or not advertiser.isdigit() or currency != "CHF":
             continue
         item = results.setdefault(advertiser, {"advertiser_id": advertiser, "approved_sales": 0, "approved_commission_chf": Decimal(0)})
@@ -183,15 +193,26 @@ def run(state_path: Path, token: str, publisher: str, now: datetime,
         attribution = None
         if attribution_catalog is not None:
             catalog = json.loads(Path(attribution_catalog).read_text(encoding="utf-8"))
-            attribution = real_attribution(rows, catalog)
+            if not isinstance(catalog, list):
+                raise ValueError("INVALID_ATTRIBUTION_SOURCE")
+            with db:
+                for item in catalog:
+                    if isinstance(item, dict) and item.get("id") and item.get("affiliate_url"):
+                        db.execute("INSERT OR REPLACE INTO attribution_links VALUES (?,?)",
+                                   (item["id"], item["affiliate_url"]))
+            history = [{"id": i, "affiliate_url": url} for i, url in
+                       db.execute("SELECT id,url FROM attribution_links")]
+            attribution = real_attribution(rows, history)
         outcome = apply_transactions(db, rows, now.astimezone(timezone.utc).isoformat())
         # Counts are safe to disclose; transaction IDs, values and individual
         # merchant information remain encrypted and are never logged.
-        observed_180d = len({str(row["id"]) for row in rows})
+        observed_180d = len({str(row["id"]) for row in rows if str(row.get("type", "")).lower() in {"sale", "mobile sale"}})
         ledger_transactions = db.execute("SELECT COUNT(*) FROM transactions").fetchone()[0]
-        approved_chf = db.execute(
-            "SELECT COUNT(*) FROM transactions WHERE commission_status='approved' "
-            "AND commission_currency='CHF'").fetchone()[0]
+        approved_chf = len({normalize(row)[0] for row in rows
+                            if str(row.get("type", "")).lower() in {"sale", "mobile sale"}
+                            and str(row.get("commissionStatus", "")).lower() == "approved"
+                            and row["commissionAmount"]["currency"] == "CHF"
+                            and Decimal(str(row["commissionAmount"]["amount"])) > 0})
         encrypted = seal(db, key)
         priorities = merchant_priority(db)
     finally:
