@@ -12,6 +12,18 @@
       "videos": 0,
       "catalog_sync": true,
       "gap": false
+    },
+    {
+      "at": "2026-12-16T12:18:00.431720+00:00",
+      "run": "49794168826",
+      "scheduled": false,
+      "event": "push",
+      "guide": "STAGED",
+      "delivery": "SCHEDULED",
+      "images": 0,
+      "videos": 1,
+      "catalog_sync": true,
+      "gap": false
     }
   ]
 }
