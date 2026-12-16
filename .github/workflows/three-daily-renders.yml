@@ -47,8 +47,7 @@ jobs:
       - name: Install tools
         if: steps.gate.outputs.enabled == 'true'
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          bash scripts/ensure_media.sh
           pip install -r requirements.txt
       - name: Run tests
         if: steps.gate.outputs.enabled == 'true'
