@@ -86,11 +86,11 @@ def validate(p):
     if (v["width"],v["height"])!=(1080,1920) or v["codec_name"]!="h264" or v["pix_fmt"]!="yuv420p" or not 23<=n/d<=60 or not 15<=duration<=30:raise ValueError("Video QA failed")
     digest=hashlib.sha256(p.read_bytes()).hexdigest()
     return {"fps":n/d,"duration":duration,"width":1080,"height":1920,"sha256":digest}
-def render(item,path):
-    key="|".join(item);seed=int(hashlib.sha256(key.encode()).hexdigest()[:8],16)
+def render(item,path,*,drawer=slide):
+    key="|".join(map(str,item));seed=int(hashlib.sha256(key.encode()).hexdigest()[:8],16)
     with tempfile.TemporaryDirectory() as folder:
         t=Path(folder);images=[t/f"{i}.png" for i in range(3)]
-        for i,img in enumerate(images):slide(item,i,seed,img)
+        for i,img in enumerate(images):drawer(item,i,seed,img)
         audio=t/"original.wav";music(audio,18,seed)
         cmd=["ffmpeg","-hide_banner","-loglevel","error","-y"]
         for p in images:cmd+=["-loop","1","-framerate","30","-t","6","-i",str(p)]
