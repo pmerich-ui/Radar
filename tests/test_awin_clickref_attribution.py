@@ -73,5 +73,50 @@ class AwinClickrefTests(unittest.TestCase):
         self.assertIn("channel_links", html)
         self.assertIn("get('src')", html)
 
+    def test_product_specific_site_link_selects_exact_current_offer(self):
+        import subprocess
+        from pathlib import Path
+        import json
+        html = Path("site/index.html").read_text()
+        script = html.split("<script>",1)[1].split("</script>",1)[0]
+        # Run the actual page script with a minimal browser/DOM fixture.
+        harness = r"""
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const script = JSON.parse(process.argv[1]);
+const requested = '4fb77f63488af6719c948815';
+const other = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+const expired = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+const make = (id, valid_until) => ({
+  id, title:id, status:'verified', price_chf:19.9,
+  verified_at:'2026-12-01T00:00:00Z', valid_until,
+  url:'https://www.awin1.com/cread.php?awinaffid=3142204&awinmid=123',
+  channel_links:{dy3ko4nveu0o:'https://www.awin1.com/cread.php?awinaffid=3142204&awinmid=123&clickref=dr_p_'+id}
+});
+async function run(offer){
+  function element(){return {children:[],append(...x){this.children.push(...x)},appendChild(x){this.children.push(x)},addEventListener(){},scrollIntoView(){this.scrolled=true}}}
+  const list=element(), status=element();
+  const document={getElementById(id){return id==='status'?status:id==='offers'?list:list.children.find(x=>x.id===id)},createElement:element};
+  const location={search:'?src=dy3ko4nveu0o&offer='+offer,origin:'https://example.test'};
+  await vm.runInNewContext(script,{document,location,URLSearchParams,Date,fetch:async()=>({ok:true,json:async()=>({offers:[make(other,'2099-01-01'),make(requested,'2099-01-01'),make(expired,'2000-01-01')]})})});
+  return {list,status};
+}
+(async()=>{
+  let v=await run(requested);
+  assert.equal(v.list.children.length,2);
+  assert.equal(v.list.children[0].id,'offer-'+requested);
+  assert.equal(v.list.children[0].scrolled,true);
+  assert.match(v.list.children[0].children[3].href,new RegExp('clickref=dr_p_'+requested));
+  v=await run(expired);
+  assert.equal(v.list.children.length,2);
+  assert.match(v.status.textContent,/nicht mehr aktuell verfügbar/);
+  assert.ok(v.list.children.every(x=>x.id!=='offer-'+expired));
+  v=await run('unknown');
+  assert.equal(v.list.children.length,2);
+  assert.match(v.status.textContent,/nicht mehr aktuell verfügbar/);
+})().catch(e=>{console.error(e);process.exitCode=1});
+"""
+        subprocess.run(["node", "-e", harness, json.dumps(script)], check=True, timeout=15)
+
 if __name__ == "__main__":
     unittest.main()

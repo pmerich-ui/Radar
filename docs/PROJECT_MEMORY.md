@@ -1,3 +1,10 @@
+## 16.12.2026 – V16 Kaufpfad / produktspezifische Landingpage
+- PR #112 wurde nach 52 lokal ausgeführten bestandenen Tests und erfolgreichen GitHub-CI-Läufen [49778401109](https://github.com/pmerich-ui/Radar/actions/runs/49778401109), [49778394257](https://github.com/pmerich-ui/Radar/actions/runs/49778394257) in main gemergt: `f97cab502877648f007daa1b3251115f54233070`. Kein neuer Publisher.
+- Live-Buffer-Abgleich für @dy3ko4nveu0o am 16.12.: letzte Affiliate-Videowerbung Even G2, 15 Sekunden, Post-ID 6b210a2086ed1d82475aae0a, gesendet 15.12. um 10:38 Zürich. Weitere zwei am 15.12. gesendete Ratgeber waren bereits am 09.12. erstellt. Bestehende fünf geplante Posts melden TikTok-API-Limit und 24-Stunden-Wartehinweis; keine Umgehung oder Doppelveröffentlichung.
+- Kaufpfadfehler: Caption erzeugte `?src=dy3ko4nveu0o&offer=<id>#angebote`, Website ignorierte offer und hatte keinen Anker. Jetzt exakt aktuell verifiziertes Zielprodukt hervorgehoben, nach oben sortiert und fokussiert; abgelaufene/unbekannte ID bietet nur andere aktuell geprüfte Produkte mit verständlicher Meldung. Kanalmarkierte Awin-Links bleiben erhalten. Tatsächlicher Seitenscript-Test über Node mit DOM-Fix­ture (kein künstlicher Affiliate-Klick), acht lokale Attributionstests bestanden. CI/Deployment separat zu bestätigen. Profil-Bio-Link weiterhin nicht unabhängig nachgewiesen.
+
+---
+
 ## 16.12.2026 – V16: autonome Angebotsquellen und unabhängige Medienproduktion
 - Tatsächlicher geplanter Lauf [49691008436](https://github.com/pmerich-ui/Radar/actions/runs/49691008436): Feed 13 CHF-Kandidaten, zusätzlicher Feed erfolgreich (0 CHF), 1 aktueller kuratierter Kandidat; 14 geprüft, 1 freigegeben, 13 blockiert; Katalog synchronisiert, Bild-/Video-Smoke mit technischem PASS, keine neue Werbung (bestehende Locks). Firecrawl authentifiziert; 8 wiederholte Quota-Ablehnungen im selben Lauf.
 - Tatsächlicher geplanter Awin-Ledgerlauf [49748954575](https://github.com/pmerich-ui/Radar/actions/runs/49748954575): 0 registrierte Transaktionen über 180 Tage, 0 bestätigte CHF-Provisionstransaktionen. Kein Umsatznachweis.
