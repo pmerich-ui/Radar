@@ -59,6 +59,15 @@ class CuratedFirstpartyTests(unittest.TestCase):
                     reader=self.reader, link_api=self.link)
         self.assertEqual(again["status"], "CURATED_EXISTING_AWIN_PRODUCT")
 
+    def test_curated_offer_can_bootstrap_missing_primary_feed(self):
+        self.feed.unlink()
+        result = run(self.merchants, self.feed, "test-token", now=NOW,
+                     reader=self.reader, link_api=self.link)
+        self.assertEqual(result["added"], 1)
+        self.assertEqual(self.feed.stat().st_mode & 0o777, 0o600)
+        with self.feed.open(newline="") as fh:
+            self.assertEqual(list(csv.DictReader(fh))[0]["aw_deep_link"], AWIN)
+
     def test_unjoined_partner_is_denied_before_network(self):
         self.merchants.write_text('{"status":"COMPLETED","merchants":[]}')
         result = run(self.merchants, self.feed, "test-token", now=NOW,

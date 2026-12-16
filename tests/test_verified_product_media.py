@@ -152,6 +152,14 @@ class VerifiedMediaTests(unittest.TestCase):
         rows = [{"search_price": p} for p in ("699", "49", "19", "99")]
         self.assertEqual([r["search_price"] for r in sorted(rows, key=sales_price_rank)], ["19", "49", "99", "699"])
 
+    def test_video_render_exception_does_not_block_verified_image(self):
+        with patch("src.producer.music", side_effect=OSError("fixture render failed")), \
+             patch("src.verified_product_media.produce", side_effect=self.fake_produce):
+            result = run(self.feed, self.proofs, self.output, self.checkout,
+                         now=NOW.replace(hour=12), stage_media=lambda *args: "STAGED")
+        self.assertEqual(result["images_staged"], 1)
+        self.assertEqual(result["render_failures"], 1)
+
     def test_locked_video_format_falls_back_to_image(self):
         from src.verified_product_media import _key
         lock = self.checkout / "content-locks" / (_key(self.proof, "video") + ".json")

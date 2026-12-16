@@ -52,6 +52,31 @@ class EvidenceBuilderTests(unittest.TestCase):
         self.assertEqual(len(proofs), 1)
         self.assertEqual(proofs["123:456"]["visual_mode"], "original_typography")
 
+    def test_duplicate_feed_rows_do_not_consume_check_budget(self):
+        with self.feed.open("a", encoding="utf-8", newline="") as f:
+            csv.DictWriter(f, fieldnames=list(self.row)).writerow(self.row)
+        with patch("src.merchant_evidence_builder.time.sleep"):
+            counts, proofs = collect(self.feed, now=NOW, reader=self.reader)
+        self.assertEqual(counts["checked"], 1)
+        self.assertEqual(counts["eligible"], 1)
+        self.assertEqual(counts["merchant_evidence_diagnostics"]["duplicate_feed_rows_skipped"], 1)
+
+    def test_quota_exhaustion_stops_fallback_but_not_direct_checks(self):
+        other = dict(self.row, aw_product_id="457")
+        with self.feed.open("a", encoding="utf-8", newline="") as f:
+            csv.DictWriter(f, fieldnames=list(self.row)).writerow(other)
+        class Exhausted:
+            def enabled(self): return True
+            def __call__(self, *args):
+                raise ValueError("FIRECRAWL_DAILY_QUOTA_EXHAUSTED")
+        def direct(url, hosts, allowed_path=None):
+            return "User-agent: *\nAllow: /" if url.endswith("/robots.txt") else "<html></html>"
+        with patch("src.merchant_evidence_builder.time.sleep"):
+            counts, proofs = collect(self.feed, now=NOW, reader=direct, fallback=Exhausted())
+        self.assertEqual(counts["checked"], 2)
+        self.assertEqual(counts["firecrawl_attempts"], 1)
+        self.assertFalse(proofs)
+
     def test_equivalent_schema_variants(self):
         self.document["@type"] = "https://schema.org/Product"
         self.document["url"] = "/product/456/"
