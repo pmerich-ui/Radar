@@ -2,6 +2,7 @@
 Only first-party link attribution: not impression, click, or purchase proof.
 """
 import re
+from decimal import Decimal, InvalidOperation
 from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit, urlunsplit
 
 PUBLISHER = "3142204"
@@ -33,10 +34,15 @@ def tagged_link(base, offer_id, channel):
         raise ValueError("INVALID_AWIN_URL")
     parts = urlsplit(base)
     if (parts.scheme != "https" or parts.hostname not in ("www.awin1.com", "awin1.com")
-            or parts.path != "/cread.php" or parts.username or parts.password
+            or parts.path not in ("/cread.php", "/pclick.php") or parts.username or parts.password
             or parts.port not in (None, 443) or parts.fragment):
         raise ValueError("INVALID_AWIN_URL")
     q = parse_qs(parts.query, keep_blank_values=True)
+    if parts.path == "/pclick.php":
+        if (q.get("a") != [PUBLISHER] or "clickref" in q or "clickref2" in q
+                or any(len(q.get(k, [])) != 1 or not re.fullmatch(r"[1-9][0-9]{0,23}", q[k][0]) for k in ("m", "p"))):
+            raise ValueError("INVALID_AWIN_URL")
+        return base + "&clickref=" + ref
     if (q.get("awinaffid") != [PUBLISHER]
             or len(q.get("awinmid", [])) != 1
             or not re.fullmatch(r"[1-9][0-9]{0,11}", q["awinmid"][0])
@@ -70,7 +76,7 @@ def real_attribution(rows, catalog):
                 tagged_link(url, offer["id"], channel)
         except ValueError:
             continue
-        advertiser = parse_qs(urlsplit(url).query)["awinmid"][0]
+        advertiser = parse_qs(urlsplit(url).query)["m" if urlsplit(url).path == "/pclick.php" else "awinmid"][0]
         for channel in CODES:
             valid[reference(offer["id"], channel)] = (offer["id"], advertiser, channel)
     tracked = set()
@@ -102,6 +108,12 @@ def real_attribution(rows, catalog):
         channel_counts[channel] += 1
         offer_counts[offer_id] = offer_counts.get(offer_id, 0) + 1
         if str(row.get("commissionStatus", "")).lower() == "approved":
+            try:
+                value = Decimal(str(amount.get("amount")))
+                if not value.is_finite() or value <= 0:
+                    continue
+            except InvalidOperation:
+                continue
             approved.add(key)
             offer_approved_counts[offer_id] = offer_approved_counts.get(offer_id, 0) + 1
     return {"attributed_chf_transactions": len(tracked),

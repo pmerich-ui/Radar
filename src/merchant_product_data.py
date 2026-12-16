@@ -78,6 +78,9 @@ def nodes(value):
     elif isinstance(value, dict):
         yield value
         yield from nodes(value.get("@graph", []))
+        # Only explicit main entities, never recommendations or item lists.
+        if "WebPage" in types(value.get("@type")) or "ItemPage" in types(value.get("@type")):
+            yield from nodes(value.get("mainEntity", []))
 
 
 def _graph_index(documents, target):

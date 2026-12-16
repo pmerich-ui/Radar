@@ -13,7 +13,7 @@
 (async()=>{const s=document.getElementById('status'),list=document.getElementById('offers');
 try{const res=await fetch('./deals.json',{cache:'no-store'});if(!res.ok)throw new Error('feed unavailable');const data=await res.json();const now=new Date();
 const params=new URLSearchParams(location.search);const requested=params.get('offer');const src=params.get('src');
-const offers=(data.offers||[]).filter(x=>x.status==='verified'&&x.verified_at&&x.url&&x.title&&x.price_chf!=null&&/^https:\/\//.test(x.url)&&(!x.valid_until||new Date(x.valid_until)>=now));
+const offers=(data.offers||[]).filter(x=>x.status==='verified'&&x.verified_at&&x.url&&x.title&&x.price_chf!=null&&/^https:\/\//.test(x.url)&&(x.valid_until&&new Date(x.valid_until)>now));
 if(!offers.length){s.textContent='Momentan keine verifizierten Deals. Wir zeigen lieber nichts als erfundene Rabatte.';return;}
 const selected=requested&&/^[a-f0-9]{24}$/.test(requested)?offers.find(x=>x.id===requested):null;
 if(selected){offers.splice(offers.indexOf(selected),1);offers.unshift(selected);}

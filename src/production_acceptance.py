@@ -44,16 +44,10 @@ def assess(release, catalog, awin, *, now=None):
         offer_current = now < expiry
         if float(offer["price"]) <= 0:
             return output
-        link = urlsplit(offer["affiliate_url"])
-        query = parse_qs(link.query)
-        if (link.scheme != "https" or link.hostname not in {"www.awin1.com", "awin1.com"}
-                or link.username or link.password or link.port not in (None, 443)
-                or query.get("awinmid") != ["132251"]
-                or query.get("awinaffid") != ["3142204"]
-                or query.get("ued") != ["https://ai-eyewear.ch/even-g2-kaufen/"]):
-            return output
+        from .awin_clickref_attribution import tagged_link
+        tagged_link(offer["affiliate_url"], product_id, "dy3ko4nveu0o")
         posts = release["posts"]
-        if not isinstance(posts, list) or len(posts) != 2:
+        if not isinstance(posts, list) or len(posts) not in (1, 2):
             return output
         handles = set()
         for p in posts:
@@ -73,7 +67,7 @@ def assess(release, catalog, awin, *, now=None):
             if p.get("verification_source") != "firecrawl_live_page_http200_handle_title":
                 return output
             handles.add(handle)
-        if handles != CHANNELS:
+        if "dy3ko4nveu0o" not in handles:
             return output
         output["affiliate_distribution_verified"] = True
         output["current_offer_verified"] = offer_current

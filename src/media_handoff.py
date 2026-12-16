@@ -13,6 +13,22 @@ from .buffer_worker import TARGET, git
 FLAGS = ("rights_verified", "facts_verified", "publication_authorized")
 AFFILIATE_FLAGS = ("price_verified", "delivery_verified", "affiliate_verified", "disclosure_verified")
 
+def expired_reservation(root, key):
+    """Only a matching expired ready receipt without any delivery attempt is reusable."""
+    root = Path(root)
+    try:
+        slot = json.loads((root / "ready/receipt.json").read_text())
+        lock = json.loads((root / "content-locks" / (key + ".json")).read_text())
+        digest = slot["sha256"]
+        if not re.fullmatch("[a-f0-9]{64}", digest):
+            return False
+        return (slot["content_key"] == lock["content_key"] == key and lock["sha256"] == digest
+                and not any((root / "delivery-locks").glob(digest + "*.json"))
+                and datetime.fromisoformat(slot["expires_at"]) <= datetime.now(timezone.utc))
+    except (ValueError, KeyError, TypeError, OSError):
+        return False
+
+
 def stage(video, receipt, checkout, qa=inspect, git_call=git):
     root = Path(checkout).resolve()
     video = Path(video)
@@ -56,7 +72,7 @@ def stage(video, receipt, checkout, qa=inspect, git_call=git):
     if content_marker is not None:
         if not content_marker.resolve().is_relative_to(root):
             raise ValueError("INVALID_CONTENT_LOCK_PATH")
-        if content_marker.exists():
+        if content_marker.exists() and not expired_reservation(root, content_key):
             return "DUPLICATE_PREVENTED"
     slot_names = ("video.mp4", "image.png", "image.jpg", "image.jpeg")
     current_assets = [ready / name for name in slot_names if (ready / name).exists()]
@@ -71,7 +87,8 @@ def stage(video, receipt, checkout, qa=inspect, git_call=git):
         old = hashlib.sha256(old_asset.read_bytes()).hexdigest()
         if previous.get("sha256") != old:
             raise ValueError("INVALID_READY_SLOT")
-        if old == digest:
+        renewal = bool(content_key and expired_reservation(root, content_key))
+        if old == digest and not renewal:
             return "ALREADY_STAGED"
         marker = root / "delivery-locks" / (old + ".json")
         if marker.exists():
@@ -85,9 +102,9 @@ def stage(video, receipt, checkout, qa=inspect, git_call=git):
                 previous_at = datetime.fromisoformat(previous["approved_at"].replace("Z", "+00:00"))
             except (KeyError, ValueError, TypeError, AttributeError):
                 raise ValueError("READY_SLOT_OCCUPIED") from None
-            if previous_at.tzinfo is None or datetime.now(timezone.utc) - previous_at <= timedelta(hours=24):
+            if not renewal and (previous_at.tzinfo is None or datetime.now(timezone.utc) - previous_at <= timedelta(hours=24)):
                 raise ValueError("READY_SLOT_OCCUPIED")
-    public = {k:evidence[k] for k in ("sha256","channel_handle","approved_at","caption","affiliate_ad",*FLAGS,*AFFILIATE_FLAGS,"content_key") if k in evidence}
+    public = {k:evidence[k] for k in ("sha256","channel_handle","approved_at","caption","affiliate_ad",*FLAGS,*AFFILIATE_FLAGS,"content_key","offer_id","price_chf","expires_at","link_sha256") if k in evidence}
     ready.mkdir(exist_ok=True)
     for name in (*slot_names, "receipt.json"):
         if (ready / name).is_symlink():

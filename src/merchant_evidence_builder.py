@@ -48,9 +48,11 @@ def _affiliate_from_feed(row):
     p = urlsplit(url)
     if p.hostname not in {"www.awin1.com", "awin1.com"}:
         return False
-    params = parse_qs(p.query)
+    params = parse_qs(p.query, keep_blank_values=True)
     if p.path == "/pclick.php":
-        return params.get("a") == [PUBLISHER] and params.get("m") == [str(row.get("merchant_id"))]
+        return (params.get("a") == [PUBLISHER] and params.get("m") == [str(row.get("merchant_id"))]
+                and str(row.get("aw_product_id", "")).isdigit()
+                and params.get("p") == [str(row["aw_product_id"])])
     if p.path == "/cread.php":
         return (params.get("awinaffid") == [PUBLISHER]
                 and params.get("awinmid") == [str(row.get("merchant_id"))]
@@ -60,7 +62,7 @@ def _affiliate_from_feed(row):
 
 def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
     """Use a bounded number of current merchant pages, never feed metadata alone."""
-    if not 1 <= limit <= 50:
+    if not 1 <= limit <= 100:
         raise ValueError("INVALID_LIMIT")
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     found, counters, robots = {}, {"checked": 0, "eligible": 0, "blocked": 0}, {}
@@ -77,7 +79,7 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
         groups = {}
         seen_rows = set()
         for row in csv.DictReader(stream):
-            if row.get("currency") != "CHF" or row.get("in_stock", "").lower() not in {"1", "true", "yes"}:
+            if row.get("currency") != "CHF" or (row.get("in_stock") or "").lower() not in {"1", "true", "yes"}:
                 continue
             # Identical feed copies must not exhaust the independent check
             # budget. Preserve conflicting price/URL records for validation.
@@ -90,9 +92,13 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
             seen_rows.add(signature)
             band = (sales_price_rank(row), seasonal_rank(row, now))
             groups.setdefault(band, {}).setdefault(str(row.get("merchant_id", "")), deque()).append(row)
+        checkout = None
         def diversified():
             for band in sorted(groups):
                 queues = list(groups[band].values())
+                for queue in queues:
+                    if len(queue) > limit:
+                        queue.rotate(-((now.toordinal() * 24 + now.hour) * limit % len(queue)))
                 while queues:
                     for q in queues:
                         yield q.popleft()
@@ -100,13 +106,17 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
         for row in diversified():
             if counters["checked"] >= limit:
                 break
-            if row.get("currency") != "CHF" or row.get("in_stock", "").lower() not in {"1", "true", "yes"}:
+            if row.get("currency") != "CHF" or (row.get("in_stock") or "").lower() not in {"1", "true", "yes"}:
                 continue
             counters["checked"] += 1
             key = str(row.get("merchant_id", "")) + ":" + str(row.get("aw_product_id", ""))
             url = row.get("merchant_deep_link", "")
-            parsed = urlsplit(url)
-            if (not parsed.hostname or not valid_url(url) or not _affiliate_from_feed(row)
+            try:
+                parsed = urlsplit(url or "")
+                valid = parsed.hostname and valid_url(url) and _affiliate_from_feed(row)
+            except (ValueError, TypeError, AttributeError):
+                valid = False
+            if (not valid
                     or not row.get("aw_product_id") or not row.get("merchant_id")):
                 counters["blocked"] += 1
                 reasons["INVALID_URL_OR_AFFILIATE_ID"] += 1
@@ -141,7 +151,8 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
                     # first-party, independently fetched, and robots-checked.
                     if allowed(PURCHASE_PAGE):
                         diagnostics["retailer_firstparty_checks"] += 1
-                        checkout = reader(PURCHASE_PAGE, {host}, allowed)
+                        if checkout is None:
+                            checkout = html if url == PURCHASE_PAGE else reader(PURCHASE_PAGE, {host}, allowed)
                         products = extract_firstparty(
                             checkout, merchant_id=row["merchant_id"],
                             title=row.get("product_name", ""), target_url=url)
@@ -231,12 +242,16 @@ def main():
             os.getenv("FIRECRAWL_MEDIA_CHECKOUT", "media-worktree"),
             limit=daily_quota,
         )
-        counters, proofs = collect(args.feed, fallback=fallback)
+        counters, proofs = collect(args.feed, fallback=fallback, limit=100)
         output = Path(args.out)
         output.parent.mkdir(parents=True, exist_ok=True)
         # The complete content is private and only used within the current runner.
         output.write_text(json.dumps(proofs), encoding="utf-8")
         output.chmod(0o600)
+        checked = Path(str(output) + ".checked")
+        checked.unlink(missing_ok=True)
+        if counters["checked"] > 0:
+            checked.touch(mode=0o600)
         print(json.dumps({"status": "EVIDENCE_COLLECTED", **counters}))
         return 0
     except Exception as exc:

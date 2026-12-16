@@ -1,6 +1,6 @@
 """Fail-closed bridge from a current Awin feed and independent private product evidence to public website catalogs.
 
-Do not write site files when no verified products exist. No private manifests,
+Clear both catalogs only after a completed empty recheck. No private manifests,
 credentials, evidence texts, product photos or raw feeds are ever published.
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 from .product_campaign import validate
 from .awin_clickref_attribution import tagged_link
 
-MAX_ITEMS = 50
+MAX_ITEMS = 100
 MAX_FEED_AGE = timedelta(hours=6)
 
 
@@ -43,11 +43,12 @@ def _chf(value):
 
 
 def _proof_matches(row, proof, now, root):
-    if (not isinstance(proof, dict)
+    from .merchant_evidence_builder import _affiliate_from_feed
+    if (not isinstance(proof, dict) or not _affiliate_from_feed(row)
             or str(row.get("merchant_id")) != str(proof.get("merchant_id"))
             or str(row.get("aw_product_id")) != str(proof.get("aw_product_id"))
             or row.get("currency") != "CHF"
-            or row.get("in_stock", "").lower() not in {"1", "yes", "true"}):
+            or (row.get("in_stock") or "").lower() not in {"1", "yes", "true"}):
         raise ValueError("INVALID_FEED_JOIN")
     if (_chf(row.get("search_price")) != _chf(proof.get("price"))
             or row.get("aw_deep_link") != proof.get("affiliate_url")
@@ -138,7 +139,6 @@ def select_verified(feed, proofs, *, now=None, limit=MAX_ITEMS):
         try:
             offer["channel_links"] = {
                 "dy3ko4nveu0o": tagged_link(url, identifier, "dy3ko4nveu0o"),
-                "erco227": tagged_link(url, identifier, "erco227"),
             }
         except ValueError:
             pass
@@ -175,7 +175,7 @@ def run(feed, evidence, docs_out, site_out, *, now=None):
     if not Path(feed).is_file() or not Path(evidence).is_file():
         return {"status": "VERIFIED_INPUT_UNAVAILABLE", "published": 0}
     docs, site = select_verified(feed, evidence, now=now)
-    if not docs:
+    if not docs and not Path(str(evidence) + ".checked").is_file():
         return {"status": "NO_VERIFIED_PRODUCTS", "published": 0}
     _atomic_json(docs_out, docs)
     _atomic_json(site_out, {
