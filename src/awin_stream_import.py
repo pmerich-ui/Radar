@@ -29,6 +29,10 @@ def run(url, *, append=False):
                 reader = csv.DictReader(io.TextIOWrapper(stream, encoding="utf-8-sig", newline=""))
                 if not {"currency","search_price","aw_product_id"}.issubset(reader.fieldnames or []):
                     raise ValueError("INVALID_FEED_SCHEMA")
+                from .swiss_discovery import collect_seed
+                import json
+                pool = {}
+                hour = datetime.now(timezone.utc).strftime("%Y%m%d%H")
                 count = scanned = 0
                 header = [*(f for f in reader.fieldnames if f != "feed_retrieved_at"), "feed_retrieved_at"]
                 seen = set()
@@ -57,7 +61,10 @@ def run(url, *, append=False):
                     for row in reader:
                         scanned += 1
                         if scanned > 3000000: raise ValueError("ROW_LIMIT")
-                        if row.get("currency") != "CHF": continue
+                        if row.get("currency") != "CHF":
+                            if not append:
+                                collect_seed(pool, row, hour)
+                            continue
                         try:
                             price = Decimal(row.get("search_price",""))
                             if not price.is_finite() or price <= 0: continue
@@ -73,6 +80,10 @@ def run(url, *, append=False):
                         writer.writerow(row)
                         count += 1
                 target.with_suffix(".tmp").replace(target)
+                if pool:
+                    with tempfile.NamedTemporaryFile("w", dir=root, delete=False) as sample:
+                        json.dump({mid: [url for _, url in entries] for mid, entries in pool.items()}, sample)
+                    Path(sample.name).replace(root / "discovery-seeds.json")
                 print("AWIN_FEED_ROWS_SCANNED="+str(scanned))
                 print("AWIN_FEED_CHF_PRICE_ROWS="+str(count))
                 print("AWIN_FEED_APPEND_MODE="+str(append))

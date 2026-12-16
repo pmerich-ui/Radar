@@ -13,6 +13,7 @@ from .awin_priority import rank_offers
 import csv
 from .merchant_product_data import extract
 from .product_campaign import produce
+from .swiss_discovery import add_private, candidate, rotate_links, seed_links
 
 def read(url, hosts, allowed_path=None):
     """Follow bounded same-host HTTPS redirects; recheck every destination."""
@@ -65,7 +66,9 @@ class ProductLinks(HTMLParser):
         url = urljoin(self.base, a["href"]).split("#")[0]
         p = urlsplit(url)
         if p.scheme == "https" and p.hostname == urlsplit(self.base).hostname and not p.username and not p.password and not p.query:
-            if any(s in p.path.lower() for s in ("/product/", "/products/", "/produkt/", "/produkte/", "/p/", "/artikel/")):
+            if any(s in p.path.lower() for s in ("/product/", "/products/", "/produkt/", "/produkte/", "/p/", "/artikel/", "/produit/", "/prodotti/", "/shop/product/")):
+                self.links.add(url)
+            elif p.path.lower().endswith((".html", ".htm")) and p.path.count("/") >= 2:
                 self.links.add(url)
 
 def main(offers_snapshot=None):
@@ -99,6 +102,9 @@ def main(offers_snapshot=None):
     restored = len(state)
     robots = {}
     errors = Counter()
+    seeds = root / "discovery-seeds.json"
+    pool = json.loads(seeds.read_text()) if seeds.is_file() else {}
+    candidates = []
     discovered_products = 0
     verified_link_matches = 0
     seen = set()
@@ -106,7 +112,7 @@ def main(offers_snapshot=None):
         url = offer.get("url","")
         host = urlsplit(url).hostname
         key = hashlib.sha256(url.encode()).hexdigest()
-        if host not in hosts or url in seen or counts["pages"]>=20 or now-state.get(key,0)<21600:
+        if host not in hosts or url in seen or counts["pages"]>=40 or now-state.get(key,0)<21600:
             continue
         seen.add(url)
         try:
@@ -121,11 +127,16 @@ def main(offers_snapshot=None):
             state[key] = now
             html = read(url,hosts, lambda target: robots[host].can_fetch("DealRadarProductResearch",target))
             products = extract(html,url)
+            if row := candidate(offer, url, products):
+                candidates.append(row)
             if not products:
                 links = ProductLinks(url)
                 links.feed(html)
-                for child in sorted(links.links)[:5]:
-                    if counts["pages"] >= 20:
+                extra = seed_links(pool, offer)
+                children = rotate_links(extra, state, now)[:2]
+                children.extend(rotate_links(links.links - set(children), state, now))
+                for child in children[:5]:
+                    if counts["pages"] >= 40:
                         break
                     child_key = hashlib.sha256(child.encode()).hexdigest()
                     if child in seen or now-state.get(child_key,0)<21600 or not robots[host].can_fetch("DealRadarProductResearch",child):
@@ -136,6 +147,8 @@ def main(offers_snapshot=None):
                     try:
                         time.sleep(1)
                         found = extract(read(child,hosts, lambda target: robots[host].can_fetch("DealRadarProductResearch",target)),child)
+                        if row := candidate(offer, child, found):
+                            candidates.append(row)
                         discovered_products += len(found)
                         counts["products"] += len(found)
                         advertiser = offer.get("advertiser") or {}
@@ -165,6 +178,11 @@ def main(offers_snapshot=None):
             errors[type(exc).__name__ + (":" + str(exc.code) if isinstance(exc,HTTPError) else ":" + str(exc) if isinstance(exc,ValueError) and str(exc) in ("HOST_NOT_AUTHORIZED","NON_PUBLIC_HOST","BODY_TOO_LARGE") else "")] += 1
             counts["blocked"]+=1
     state_path.write_text(json.dumps(state,sort_keys=True))
+    counts["direct_candidates"] = len(candidates)
+    try:
+        counts["private_rows_added"] = add_private(feed, candidates, os.getenv("AWIN_API_TOKEN", ""))
+    except Exception as exc:
+        errors["PRIVATE_IMPORT_" + type(exc).__name__] += 1
     print(json.dumps(dict(counts, tracked=len(state), restored=restored, discovered_products=discovered_products, product_feed_link_matches=verified_link_matches, errors=dict(errors))))
 
 if __name__=="__main__":

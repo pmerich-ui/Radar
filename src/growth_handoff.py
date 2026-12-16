@@ -26,6 +26,14 @@ LESSONS = (
     ("Drucker", "Welcher Drucker kostet mehr?", "Drucker A", "79 + 4 Patronen à 25", 7900+4*2500, "Drucker B", "119 + 4 Patronen à 12", 11900+4*1200, "Prüfe auch die Reichweite der Patronen."),
     ("Fotobuch", "Wie teuer sind Extraseiten?", "Basisversion", "20 + 10 Seiten à 2", 2000+10*200, "Komplettpaket", "Gleiche Seitenzahl für 35", 3500, "Vergleiche die Preise mit allen Zusatzseiten."),
     ("Reparatur", "Reparieren oder ersetzen?", "Reparatur", "45 Arbeit + 25 Ersatzteil", 4500+2500, "Ersatz", "Neukauf für 89", 8900, "Beachte auch die erwartete Lebensdauer."),
+    ("Retouren", "Was kostet der Umtausch?", "Mit Rückporto", "42 + 7 Rückporto", 4200+700, "Gratisretoure", "46 inklusive Rückgabe", 4600, "Prüfe vor dem Kauf, wer das Rückporto zahlt."),
+    ("Skipass", "Drei Stunden auf die Piste?", "Pro Stunde", "3 × 14", 3*1400, "Tageskarte", "Pauschal 55", 5500, "Vergleiche die Tarife für deine Fahrzeit."),
+    ("Gutschein", "Welcher Gutschein gewinnt?", "15 Prozent Rabatt", "80 minus 12", 8000-1200, "Fixbetrag", "80 minus 10", 8000-1000, "Prüfe den Mindestbestellwert."),
+    ("Möbel", "Wie teuer ist der Aufbau?", "Selbst montieren", "99 + 12 Werkzeug", 9900+1200, "Mit Montage", "99 + 35 Aufbau", 9900+3500, "Überlege, wie viel Zeit du dafür brauchst."),
+    ("Kino", "Was kosten vier Kinobesuche?", "Einzeltickets", "4 × 18", 4*1800, "Mit Kundenkarte", "12 + 4 × 14", 1200+4*1400, "Rechne die Kartengebühr mit ein."),
+    ("Prepaid", "Was kosten 15 GB?", "Drei Datenpakete", "3 × 5 GB à 8", 3*800, "Ein Datenpaket", "15 GB für 21", 2100, "Achte auf die Gültigkeit der Datenpakete."),
+    ("Blumen", "Was kostet der Blumenstrauss?", "Florist A", "32 + 12 Lieferung", 3200+1200, "Florist B", "39 inkl. Lieferung", 3900, "Vergleiche Grösse und Liefertermin."),
+    ("Fahrrad", "Velo für vier Stunden?", "Stundentarif", "4 × 9", 4*900, "Tagesmiete", "Pauschal 32", 3200, "Prüfe, wann du das Velo zurückbringen musst."),
 )
 
 
