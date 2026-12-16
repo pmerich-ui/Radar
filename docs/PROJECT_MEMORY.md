@@ -835,3 +835,8 @@ Der vorhandene Worker kann nach erfolgreichen zeitgesteuerten internen Prüfunge
 Produktwerbung hat Vorrang. Bei leerer Auswahl gibt es zwölf einmalige eigene Rechenbeispiele. Höchstens eine solche Übergabe pro 24 Stunden. Keine Preis- oder Provisionsbehauptungen. Der einzige Publisher bleibt buffer_worker. Unklare Übergaben werden nicht wiederholt.
 
 Lokal bestanden 315 unittest-Tests. Alle 36 Szenen gerendert. Erster Clip 18 s, 1080 × 1920, 30 fps, mittlerer Pegel −24,3 dB, vollständiger Decode bestanden. Lokale Git-Wiederaufnahme mit belegtem Platz ergab WAITING_FOR_DELIVERY. Kein Live-Nachweis durch diese Tests.
+
+### 2026-12-16 · Swiss discovery and continuity
+- 11–30 / 31–40. Baseline run 49794168826 checked 14 products, one eligible. Joined CH promotion pages now pass exact in-stock CHF offers with explicit CH shipping to Awin Link Builder and the private feed for a second read. Foreign prices never enter the CHF catalogue. A bounded rotating private URL sample is restricted to the matching advertiser and host. No image rights inferred.
+- 51–70. 20 one-use arithmetic lessons including eight additions. No increase in allowed posting frequency. Single worker and existing locks retained.
+- 91–100. Four more existing scheduled workflows can initiate a stale-run check. 319 local unittest cases passed excluding pytest-only test_awin_sources. 60 lesson slides rendered locally. CI and new live outcomes to be recorded separately. A push cannot establish hourly reliability.

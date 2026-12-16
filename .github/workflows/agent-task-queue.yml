@@ -7,6 +7,7 @@ on:
       - 'src/growth_handoff.py'
       - 'src/production_health.py'
       - 'src/merchant_campaign_runner.py'
+      - 'src/swiss_discovery.py'
       - 'src/verified_offer_catalog.py'
       - 'src/awin_clickref_attribution.py'
       - 'tests/test_awin_clickref_attribution.py'
@@ -34,7 +35,7 @@ on:
       - 'src/publication_verifier.py'
       - 'tests/test_publication_verifier.py'
   workflow_run:
-    workflows: ["DealRadar Awin Feed Audit", "DealRadar V8 Media Recovery", "Awin transaction verification and encrypted ledger", "DealRadar Tagesreport"]
+    workflows: ["DealRadar Awin Feed Audit", "DealRadar V8 Media Recovery", "Awin transaction verification and encrypted ledger", "DealRadar Tagesreport", "DealRadar Three Daily Renders", "Awin live reporting", "DealRadar Independent Image Drafts", "DealRadar Daily Video Draft and Independent QA"]
     types: [completed]
     branches: [main]
   workflow_dispatch:

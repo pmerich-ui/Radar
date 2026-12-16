@@ -81,6 +81,9 @@ def nodes(value):
         # Only explicit main entities, never recommendations or item lists.
         if "WebPage" in types(value.get("@type")) or "ItemPage" in types(value.get("@type")):
             yield from nodes(value.get("mainEntity", []))
+        if "ProductGroup" in types(value.get("@type")):
+            # Each variant still has to identify the requested URL independently.
+            yield from nodes(value.get("hasVariant", []))
 
 
 def _graph_index(documents, target):
@@ -127,6 +130,7 @@ def _in_stock(value):
 def _shipping_to_ch(offer, index=None):
     # Only explicit shippingDestination facts establish Swiss delivery.
     # A general worldwide-store claim or return region is not sufficient.
+    available = False
     shipping = offer.get("shippingDetails", [])
     for detail in shipping if isinstance(shipping, list) else [shipping]:
         actual = _resolve(detail, index or {})
@@ -135,9 +139,12 @@ def _shipping_to_ch(offer, index=None):
         destination = actual.get("shippingDestination")
         for target in destination if isinstance(destination, list) else [destination]:
             value = _resolve(target, index or {})
+            if (isinstance(value, dict) and actual.get("doesNotShip") not in (None, False)
+                    and "CH" in countries(value.get("addressCountry"))):
+                return False
             if isinstance(value, dict) and "CH" in countries(value.get("addressCountry")):
-                return True
-    return False
+                available = True
+    return available
 
 
 def _product_url(product):
@@ -254,6 +261,8 @@ def extract(html, product_url):
                     if not same_product(identified, product_url):
                         continue
                 elif not same_product(offer.get("url"), product_url):
+                    continue
+                if offer.get("url") and not same_product(offer["url"], product_url):
                     continue
                 if not _in_stock(offer.get("availability")):
                     continue
