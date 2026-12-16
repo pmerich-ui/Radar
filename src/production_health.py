@@ -25,13 +25,18 @@ def record(root, now):
         file = temp / name
         return json.loads(file.read_text()) if file.is_file() else {}
     media, delivery = read("media-result.json"), read("delivery-result.json")
-    scheduled = os.environ.get("GITHUB_EVENT_NAME") == "schedule"
+    event = os.environ.get("GITHUB_EVENT_NAME")
+    scheduled = event == "schedule"
+    automatic = scheduled or event == "workflow_run"
+    guide = read("guide-result.json").get("status")
+    prior = state.get("history", [])
     last = state.get("last_schedule")
-    gap = scheduled and last and (now - datetime.fromisoformat(last)).total_seconds() > 7200
+    gap = automatic and prior and (now - datetime.fromisoformat(prior[-1]["at"])).total_seconds() > 7200
     status = delivery.get("status", "MISSING")
-    empty = 0 if status == "SCHEDULED" else state.get("without_new_schedule", 0) + int(scheduled)
+    empty = 0 if status == "SCHEDULED" else state.get("without_new_schedule", 0) + int(automatic)
     item = dict(at=now.isoformat(), run=os.environ["GITHUB_RUN_ID"], scheduled=scheduled,
-                delivery=status, images=media.get("images_rendered"), videos=media.get("videos_rendered"),
+                event=event, guide=guide, delivery=status, images=media.get("images_rendered"),
+                videos=(media.get("videos_rendered") or 0) + int(guide == "STAGED"),
                 catalog_sync=(temp / "catalog-synced.flag").is_file(), gap=bool(gap))
     state.update(last_schedule=now.isoformat() if scheduled else last,
                  without_new_schedule=empty, history=(state.get("history", [])+[item])[-48:])
@@ -46,7 +51,7 @@ def record(root, now):
         print("::warning::Scheduled production interval exceeded two hours")
     if empty == 6:
         print("::warning::Six scheduled runs without a new Buffer schedule")
-    if not item["catalog_sync"] or not media or not delivery or (scheduled and empty >= 24):
+    if not item["catalog_sync"] or not media or not delivery or (automatic and empty >= 24):
         raise SystemExit("Production evidence missing or 24 idle runs")
 
 

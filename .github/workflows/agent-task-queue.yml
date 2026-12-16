@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/agent-task-queue.yml'
+      - 'src/growth_handoff.py'
+      - 'src/production_health.py'
       - 'src/merchant_campaign_runner.py'
       - 'src/verified_offer_catalog.py'
       - 'src/awin_clickref_attribution.py'
@@ -31,6 +33,10 @@ on:
       - 'src/awin_sales_ledger.py'
       - 'src/publication_verifier.py'
       - 'tests/test_publication_verifier.py'
+  workflow_run:
+    workflows: ["DealRadar Awin Feed Audit", "DealRadar V8 Media Recovery", "Awin transaction verification and encrypted ledger", "DealRadar Tagesreport"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       agent:
@@ -50,11 +56,11 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: dealradar-agent-queue
+  group: dealradar-agent-queue-${{ github.event_name == 'workflow_run' && 'recovery' || 'normal' }}
   cancel-in-progress: false
 jobs:
   process:
-    if: github.event_name != 'push'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -108,8 +114,41 @@ jobs:
             exit 1
           fi
 
+  recovery:
+    if: >-
+      github.event_name == 'workflow_run' && github.event.workflow_run.event == 'schedule' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      due: ${{ steps.check.outputs.due }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: dealradar-media
+          persist-credentials: false
+          sparse-checkout: state/hourly-health.json
+          sparse-checkout-cone-mode: false
+      - id: check
+        run: |
+          python3 - <<'PY'
+          from datetime import datetime, timezone
+          import json, os
+          from pathlib import Path
+          history = json.loads(Path("state/hourly-health.json").read_text())["history"]
+          elapsed = datetime.now(timezone.utc) - datetime.fromisoformat(history[-1]["at"])
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print("due=" + str(elapsed.total_seconds() >= 5400).lower(), file=output)
+          PY
+
   buffer-delivery:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: recovery
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && needs.recovery.outputs.due == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     concurrency:
@@ -425,11 +464,15 @@ jobs:
           else
             echo VERIFIED_AFFILIATE_MEDIA_REQUIRES_PUBLIC_CATALOG
           fi
-      - name: Reserve publication slots for independently verified affiliate offers
+      - name: Stage one original shopping lesson only when no new affiliate creative is ready
+        continue-on-error: true
         run: |
-          # Product-first mode: do not stage generic guide videos as a fallback.
-          # Source renderer remains available; no existing queued post is modified.
-          echo AFFILIATE_PRODUCT_FIRST_MODE
+          python - <<'PY'
+          from src.growth_handoff import fallback
+          from pathlib import Path
+          import os
+          print(fallback(Path("media-worktree"), Path(os.environ["RUNNER_TEMP"])))
+          PY
       - name: Deliver approved media once
         if: ${{ !cancelled() && success() }}
         env:
