@@ -70,15 +70,26 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
     fallback_successes = 0
     diagnostics = Counter()
     with Path(feed).open("r", encoding="utf-8-sig", newline="") as stream:
-        from .verified_product_media import sales_price_rank
+        from .verified_product_media import sales_price_rank, seasonal_rank
         # Interleave merchants within each price band so one retailer cannot
         # consume the entire independent verification budget.
         from collections import deque
         groups = {}
+        seen_rows = set()
         for row in csv.DictReader(stream):
             if row.get("currency") != "CHF" or row.get("in_stock", "").lower() not in {"1", "true", "yes"}:
                 continue
-            groups.setdefault(sales_price_rank(row), {}).setdefault(str(row.get("merchant_id", "")), deque()).append(row)
+            # Identical feed copies must not exhaust the independent check
+            # budget. Preserve conflicting price/URL records for validation.
+            signature = tuple(row.get(k, "") for k in (
+                "merchant_id", "aw_product_id", "search_price", "merchant_deep_link",
+                "aw_deep_link", "feed_retrieved_at", "last_updated"))
+            if signature in seen_rows:
+                diagnostics["duplicate_feed_rows_skipped"] += 1
+                continue
+            seen_rows.add(signature)
+            band = (sales_price_rank(row), seasonal_rank(row, now))
+            groups.setdefault(band, {}).setdefault(str(row.get("merchant_id", "")), deque()).append(row)
         def diversified():
             for band in sorted(groups):
                 queues = list(groups[band].values())
@@ -136,7 +147,7 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
                             title=row.get("product_name", ""), target_url=url)
                         if products:
                             diagnostics["retailer_firstparty_proofs"] += 1
-                elif "application/ld+json" in html.lower():
+                if not products and "application/ld+json" in html.lower():
                     diagnostics["jsonld_present_but_no_exact_chf_instock_product"] += 1
                     diagnostics["schema_stage_" + diagnose(html, url)] += 1
                 def matching(items):
@@ -161,6 +172,11 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
                         if not error.startswith("FIRECRAWL_"):
                             error = "FIRECRAWL_UNEXPECTED_FAILURE"
                         fallback_errors[error] += 1
+                        if error in {"FIRECRAWL_DAILY_QUOTA_EXHAUSTED", "FIRECRAWL_AUTHORIZATION_FAILED",
+                                     "FIRECRAWL_PROVIDER_CREDITS_EXHAUSTED", "FIRECRAWL_PROVIDER_RATE_LIMITED"}:
+                            # Continue direct evidence checks without repeated
+                            # quota/auth attempts for every remaining product.
+                            fallback = None
                 if not products:
                     raise ValueError("NO_STRUCTURED_CHF_IN_STOCK_OFFER")
                 if not any(Decimal(str(p["price"])) == feed_price for p in products):

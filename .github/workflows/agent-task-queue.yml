@@ -180,13 +180,9 @@ jobs:
           AWIN_FEED_URL: ${{ secrets.AWIN_FEED_URL }}
           AWIN_DATAFEED_KEY: ${{ secrets.AWIN_DATAFEED_KEY }}
         run: |
-          # Keep existing direct feed and append up to two active CH Awin feeds.
-          # Secrets and selected download URLs must never enter CI logs.
-          if [ -s "$RUNNER_TEMP/awin-products.csv" ]; then
-            python -m src.awin_ch_feed_aggregator
-          else
-            echo AWIN_EXTRA_FEEDS_BASE_FEED_UNAVAILABLE
-          fi
+          # Alternate authenticated feeds also run when the main source fails.
+          # Existing importer caps and private credential handling are unchanged.
+          python -m src.awin_ch_feed_aggregator
       - name: Test image and video rendering without publication
         continue-on-error: true
         run: python -m src.campaign_smoke
@@ -238,7 +234,7 @@ jobs:
         env:
           AWIN_API_TOKEN: ${{ secrets.AWIN_API_TOKEN }}
         run: |
-          if [ -s "$RUNNER_TEMP/awin-merchants.json" ] && [ -s "$RUNNER_TEMP/awin-products.csv" ]; then
+          if [ -s "$RUNNER_TEMP/awin-merchants.json" ]; then
             python -m src.awin_curated_firstparty \
               --merchants "$RUNNER_TEMP/awin-merchants.json" \
               --feed "$RUNNER_TEMP/awin-products.csv"
@@ -250,7 +246,7 @@ jobs:
         env:
           AWIN_API_TOKEN: ${{ secrets.AWIN_API_TOKEN }}
         run: |
-          if [ -s "$RUNNER_TEMP/awin-merchants.json" ] && [ -s "$RUNNER_TEMP/awin-products.csv" ]; then
+          if [ -s "$RUNNER_TEMP/awin-merchants.json" ]; then
             python -m src.awin_enhanced_feed \
               --merchants "$RUNNER_TEMP/awin-merchants.json" \
               --feed "$RUNNER_TEMP/awin-products.csv"

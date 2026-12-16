@@ -167,16 +167,27 @@ def _link(merchant_id, destination, token, reader):
 
 def _join_existing(feed, new_rows, stamp):
     feed = Path(feed)
-    if not feed.is_file() or not new_rows:
+    if not new_rows:
         return 0
-    with feed.open(encoding="utf-8-sig", newline="") as source:
-        current = csv.DictReader(source)
-        header = current.fieldnames
-        if not header or not REQUIRED.issubset(set(header)):
-            raise ValueError("AWIN_ENHANCED_MERGE_SCHEMA_UNSUPPORTED")
-        existing = {str(r.get("merchant_id")) + ":" + str(r.get("aw_product_id"))
-                    for r in current}
-    new_rows = [x for x in new_rows if x["merchant_id"] + ":" + x["aw_product_id"] not in existing]
+    # A validated alternate source can bootstrap a private feed if the main
+    # download failed. An existing malformed schema is never overwritten.
+    header = sorted(REQUIRED)
+    existing = set()
+    if feed.is_file():
+        with feed.open(encoding="utf-8-sig", newline="") as source:
+            current = csv.DictReader(source)
+            header = current.fieldnames
+            if not header or not REQUIRED.issubset(set(header)):
+                raise ValueError("AWIN_ENHANCED_MERGE_SCHEMA_UNSUPPORTED")
+            existing = {str(r.get("merchant_id")) + ":" + str(r.get("aw_product_id"))
+                        for r in current}
+    fresh = []
+    for row in new_rows:
+        key = row["merchant_id"] + ":" + row["aw_product_id"]
+        if key not in existing:
+            fresh.append(row)
+            existing.add(key)
+    new_rows = fresh
     if not new_rows:
         return 0
     with tempfile.NamedTemporaryFile("w", encoding="utf-8", newline="", dir=feed.parent,
@@ -184,9 +195,10 @@ def _join_existing(feed, new_rows, stamp):
         temp = Path(sink.name)
         writer = csv.DictWriter(sink, fieldnames=header, extrasaction="ignore")
         writer.writeheader()
-        with feed.open(encoding="utf-8-sig", newline="") as source:
-            for row in csv.DictReader(source):
-                writer.writerow(row)
+        if feed.is_file():
+            with feed.open(encoding="utf-8-sig", newline="") as source:
+                for row in csv.DictReader(source):
+                    writer.writerow(row)
         for row in new_rows:
             row["feed_retrieved_at"] = stamp
             writer.writerow(row)
@@ -210,26 +222,52 @@ def run(merchants_path, feed_path, token, *, now=None, reader=_fetch):
     if not merchants:
         return {"status": "AWIN_NO_JOINED_MERCHANTS", "products_added": 0}
     regional = [m for m in merchants if str(m.get("region_hint", "")).upper() in {"CH", "CHE", "SWITZERLAND", "SCHWEIZ"}]
-    merchants = regional or merchants
-    selected = merchants[(now.toordinal() * 24 + now.hour) % len(merchants)]
+    # Stable rotation through the full merchant × locale matrix. Using
+    # hour modulo both dimensions skipped combinations when sizes shared a
+    # divisor. Retain exactly one feed request per hourly run.
+    merchants = sorted({str(m["advertiser_id"]): m for m in (regional or merchants)}.values(),
+                       key=lambda m: str(m["advertiser_id"]))
+    hour = now.toordinal() * 24 + now.hour
+    selected = merchants[hour % len(merchants)]
     merchant_id = str(selected["advertiser_id"])
-    locale = LOCALES[now.hour % len(LOCALES)]
+    locale = LOCALES[(hour // len(merchants)) % len(LOCALES)]
     try:
         raw = reader(f"/publishers/3142204/awinfeeds/download/{merchant_id}-retail-{locale}.jsonl", token)
         documents = _decode_feed(raw)
         candidates = []
         unique = set()
+        # Do not spend the three link-builder calls on products already in
+        # this run's feed. Current merchant verification remains independent.
+        existing = set()
+        if Path(feed_path).is_file():
+            with Path(feed_path).open(encoding="utf-8-sig", newline="") as source:
+                existing = {str(r.get("aw_product_id")) for r in csv.DictReader(source)
+                            if str(r.get("merchant_id")) == merchant_id}
         for doc in documents:
             item = _candidate(doc, merchant_id)
-            if item is None or item["id"] in unique:
+            if item is None or item["id"] in unique or item["id"] in existing:
                 continue
             unique.add(item["id"])
             candidates.append(item)
-            if len(candidates) >= MAX_LINKS:
-                break
+        from .verified_product_media import sales_price_rank, seasonal_rank
+        candidates.sort(key=lambda item: (
+            sales_price_rank({"search_price": item["price"]}),
+            seasonal_rank({"product_name": item["title"]}, now),
+            Decimal(item["price"]), item["id"]))
+        eligible_count = len(candidates)
+        candidates = candidates[:MAX_LINKS]
         confirmed = []
+        link_failures = 0
         for item in candidates:
-            link = _link(merchant_id, item["url"], token, reader)
+            try:
+                link = _link(merchant_id, item["url"], token, reader)
+            except HTTPError as exc:
+                # Only item-specific errors may be bypassed. Stop on
+                # authorization, rate-limit or infrastructure failures.
+                if exc.code not in (400, 404, 422):
+                    raise
+                link_failures += 1
+                continue
             if link is None:
                 continue
             confirmed.append({
@@ -241,7 +279,8 @@ def run(merchants_path, feed_path, token, *, now=None, reader=_fetch):
             })
         added = _join_existing(feed_path, confirmed, now.isoformat())
         return {"status": "AWIN_ENHANCED_CHECKED", "products_candidates": len(candidates),
-                "publisher_links_confirmed": len(confirmed), "products_added": added}
+                "publisher_links_confirmed": len(confirmed), "products_added": added,
+                "eligible_candidates": eligible_count, "item_link_failures": link_failures}
     except HTTPError as exc:
         return {"status": "AWIN_ENHANCED_UNAVAILABLE" if exc.code in (404, 422)
                 else "AWIN_ENHANCED_REQUEST_FAILED", "http_code": exc.code, "products_added": 0}

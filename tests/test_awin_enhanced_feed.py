@@ -125,6 +125,68 @@ class EnhancedFeedTest(unittest.TestCase):
         self.assertEqual(result["products_added"], 0)
         self.assertEqual(len(calls), 1)
 
+    def test_missing_primary_feed_bootstraps_private_alternate(self):
+        self.feed.unlink()
+        reader, _ = self.reader()
+        result = run(self.merchants, self.feed, "fixture-token", now=NOW, reader=reader)
+        self.assertEqual(result["products_added"], 1)
+        self.assertEqual(len(self.rows()), 1)
+        self.assertEqual(self.feed.stat().st_mode & 0o777, 0o600)
+
+    def test_all_merchant_locale_pairs_reached_with_one_request_per_hour(self):
+        from datetime import timedelta
+        merchants = [{"advertiser_id": str(x), "region_hint": "CH"} for x in (123, 124, 125)]
+        self.merchants.write_text(json.dumps({"status": "COMPLETED", "merchants": merchants}))
+        calls = []
+        def reader(path, token, *, payload=None):
+            calls.append(path)
+            return b""
+        for hour in range(9):
+            result = run(self.merchants, self.feed, "fixture-token",
+                         now=NOW+timedelta(hours=hour), reader=reader)
+            self.assertEqual(result["status"], "AWIN_ENHANCED_CHECKED")
+        self.assertEqual(len(calls), 9)
+        self.assertEqual(len(set(calls)), 9)
+
+    def test_affordable_seasonal_products_and_existing_ids_rank_before_link_calls(self):
+        products = []
+        for i, price, name in [(1,"699","Expensive"),(2,"20","Ordinary"),
+                               (3,"24","Weihnachtsgeschenk"),(4,"12","Ordinary"),
+                               (5,"22","Advent Set")]:
+            item = product(price=price)
+            item["product_basic"].update(id=str(i), title=name,
+                                         link=PRODUCT_URL + "/" + str(i))
+            products.append(item)
+        destinations = []
+        def reader(path, token, *, payload=None):
+            if "/awinfeeds/download/" in path:
+                return "\n".join(json.dumps(p) for p in products).encode()
+            dest = payload["destinationUrl"]
+            destinations.append(dest)
+            return json.dumps({"url": LINK.split("&ued=")[0] + "&ued=" + quote(dest, safe="")}).encode()
+        result = run(self.merchants, self.feed, "fixture-token", now=NOW, reader=reader)
+        self.assertEqual(result["products_added"], 3)
+        self.assertEqual(destinations, [PRODUCT_URL+"/5", PRODUCT_URL+"/3", PRODUCT_URL+"/4"])
+        destinations.clear()
+        result = run(self.merchants, self.feed, "fixture-token", now=NOW, reader=reader)
+        self.assertEqual(result["products_added"], 2)
+        self.assertEqual(destinations, [PRODUCT_URL+"/2", PRODUCT_URL+"/1"])
+
+    def test_item_specific_link_failure_does_not_discard_other_candidates(self):
+        from urllib.error import HTTPError
+        a, b = product(), product()
+        b["product_basic"].update(id="457", link=PRODUCT_URL+"/b")
+        def reader(path, token, *, payload=None):
+            if "/awinfeeds/download/" in path:
+                return (json.dumps(a)+"\n"+json.dumps(b)).encode()
+            dest = payload["destinationUrl"]
+            if dest == PRODUCT_URL:
+                raise HTTPError(path, 422, "fixture", None, None)
+            return json.dumps({"url": LINK.split("&ued=")[0]+"&ued="+quote(dest,safe="")}).encode()
+        result = run(self.merchants, self.feed, "fixture-token", now=NOW, reader=reader)
+        self.assertEqual(result["products_added"], 1)
+        self.assertEqual(result["item_link_failures"], 1)
+
     def test_api_error_line_is_not_accepted(self):
         with self.assertRaisesRegex(ValueError, "AWIN_ENHANCED_INCOMPLETE_FEED"):
             _decode_feed(b'{"error": "truncated"}\n')

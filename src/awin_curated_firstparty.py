@@ -42,14 +42,13 @@ def run(merchants, feed, token, *, now=None, reader=read, link_api=_link):
         if not partner:
             return {"status": "CURATED_MERCHANT_NOT_JOINED", "added": 0}
         feed = Path(feed)
-        if not feed.is_file():
-            return {"status": "CURATED_PRIVATE_FEED_MISSING", "added": 0}
-        with feed.open(encoding="utf-8-sig", newline="") as fh:
-            for row in csv.DictReader(fh):
-                if (str(row.get("merchant_id", "")) == ADVERTISER
-                        and row.get("product_name", "").strip().lower() == TITLE.lower()
-                        and row.get("currency") == "CHF"):
-                    return {"status": "CURATED_EXISTING_AWIN_PRODUCT", "added": 0}
+        if feed.is_file():
+            with feed.open(encoding="utf-8-sig", newline="") as fh:
+                for row in csv.DictReader(fh):
+                    if (str(row.get("merchant_id", "")) == ADVERTISER
+                            and row.get("product_name", "").strip().lower() == TITLE.lower()
+                            and row.get("currency") == "CHF"):
+                        return {"status": "CURATED_EXISTING_AWIN_PRODUCT", "added": 0}
         robots = RobotFileParser()
         robots.parse(reader("https://" + HOST + "/robots.txt", {HOST}).splitlines())
         if not robots.can_fetch("DealRadarProductResearch", PURCHASE_PAGE):

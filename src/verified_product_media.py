@@ -12,6 +12,7 @@ import json
 import re
 from pathlib import Path
 import tempfile
+import subprocess
 
 from .verified_offer_catalog import select_verified
 from .product_campaign import produce
@@ -94,6 +95,7 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
     root = Path(output)
     root.mkdir(parents=True, exist_ok=True)
     candidates, seen = [], set()
+    render_failures = 0
     with Path(feed).open(encoding="utf-8-sig", newline="") as stream:
         for row in sorted(rank_proven_rows(csv.DictReader(stream), priority_path), key=lambda row: (sales_price_rank(row), seasonal_rank(row, now))):
             url = row.get("aw_deep_link")
@@ -108,21 +110,27 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
             content_key = _key(brief, kind)
             if (Path(checkout) / "content-locks" / (content_key + ".json")).exists():
                 continue
-            if kind == "video":
-                # Original, programmatically synthesized audio; no third-party music.
-                from .producer import music
-                seed = int(content_key[:8], 16)
-                audio_name = "original-" + content_key[:16] + ".wav"
-                audio_path = Path(evidence).parent / audio_name
-                music(audio_path, 15, seed)
-                brief["audio"] = audio_name
-                brief["audio_sha256"] = hashlib.sha256(audio_path.read_bytes()).hexdigest()
-                brief["audio_rights_evidence"] = "dealradar_original_programmatic_synthesis"
-            with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json",
-                                             dir=Path(evidence).parent) as manifest:
-                json.dump(brief, manifest)
-                manifest.flush()
-                result = produce(manifest.name, root)
+            try:
+                if kind == "video":
+                    # Original, programmatically synthesized audio; no third-party music.
+                    from .producer import music
+                    seed = int(content_key[:8], 16)
+                    audio_name = "original-" + content_key[:16] + ".wav"
+                    audio_path = Path(evidence).parent / audio_name
+                    music(audio_path, 15, seed)
+                    brief["audio"] = audio_name
+                    brief["audio_sha256"] = hashlib.sha256(audio_path.read_bytes()).hexdigest()
+                    brief["audio_rights_evidence"] = "dealradar_original_programmatic_synthesis"
+                with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json",
+                                                 dir=Path(evidence).parent) as manifest:
+                    json.dump(brief, manifest)
+                    manifest.flush()
+                    result = produce(manifest.name, root)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                # An individual failed render must not suppress the other
+                # products or the alternate media format. No handoff occurred.
+                render_failures += 1
+                continue
             media_name = result.get("video" if kind == "video" else "image")
             digest = result.get("video_sha256" if kind == "video" else "image_sha256")
             if not media_name or not digest:
@@ -135,7 +143,8 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
             if kind == "video" and len(candidates) >= 3:
                 break
     counts = {**empty, "images_rendered": len(candidates) if kind == "image" else 0,
-              "videos_rendered": len(candidates) if kind == "video" else 0}
+              "videos_rendered": len(candidates) if kind == "video" else 0,
+              "render_failures": render_failures}
     if not candidates:
         return {"status": "NO_NEW_VERIFIED_" + kind.upper(), **counts}
     for media, brief, digest, content_key in candidates:
@@ -168,7 +177,10 @@ def run(feed, evidence, output, checkout, *, now=None, stage_media=stage, priori
     # Never bypass a delivery lock, occupied slot or ambiguous publisher result.
     if result["status"] == "NO_NEW_VERIFIED_" + preferred.upper():
         alternate = "image" if preferred == "video" else "video"
-        return _run_kind(feed, evidence, output, checkout, kind=alternate, **options)
+        alternate_result = _run_kind(feed, evidence, output, checkout, kind=alternate, **options)
+        alternate_result["render_failures"] = (result.get("render_failures", 0)
+                                               + alternate_result.get("render_failures", 0))
+        return alternate_result
     return result
 
 
