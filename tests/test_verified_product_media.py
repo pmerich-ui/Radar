@@ -226,3 +226,42 @@ class VerifiedMediaTests(unittest.TestCase):
         music.assert_not_called()
         self.assertEqual(result["videos_staged"], 0)
         self.assertEqual(result["images_staged"], 1)
+
+    def test_dual_production_uses_main_then_distinct_secondary_variant(self):
+        from src.verified_product_media import run_dual
+        from src.buffer_worker import delivery_marker
+        self.with_photo()
+        receipts = []
+        concepts = []
+        def fake_video(manifest, output):
+            brief = json.loads(Path(manifest).read_text())
+            concepts.append(brief["video_concept"])
+            video = Path(output) / "video.mp4"
+            video.write_bytes(brief["video_concept"].encode())
+            return {"video": video.name, "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+                    "technical_qa": {"status": "TECHNICAL_PASS"}, "product_photo_scenes": 4,
+                    "product_photo_sha256": self.proof["photo_sha256"]}
+        def staged(media, receipt, checkout):
+            data=json.loads(Path(receipt).read_text())
+            receipts.append(data)
+            ready=Path(checkout)/"ready"
+            ready.mkdir(exist_ok=True)
+            (ready/"receipt.json").write_text(json.dumps(data))
+            lock=delivery_marker(checkout,data["sha256"],data["channel_handle"])
+            lock.parent.mkdir(exist_ok=True)
+            lock.write_text(json.dumps({"sha256":data["sha256"],"status":"SCHEDULED"}))
+            content=Path(checkout)/"content-locks"
+            content.mkdir(exist_ok=True)
+            (content/(data["content_key"]+".json")).write_text("{}")
+            return "STAGED"
+        with patch("src.verified_product_media.produce",side_effect=fake_video), patch("src.producer.music",side_effect=lambda p,*a:Path(p).write_bytes(b"audio-fixture")):
+            first=run_dual(self.feed,self.proofs,self.output,self.checkout,now=NOW,scripted=True,stage_media=staged)
+            second=run_dual(self.feed,self.proofs,self.output,self.checkout,now=NOW,scripted=True,stage_media=staged)
+        self.assertEqual(first["channel_handle"],"erco227")
+        self.assertEqual(second["channel_handle"],"dy3ko4nveu0o")
+        self.assertEqual(receipts[0]["offer_id"],receipts[1]["offer_id"])
+        self.assertNotEqual(receipts[0]["sha256"],receipts[1]["sha256"])
+        self.assertNotEqual(receipts[0]["content_key"],receipts[1]["content_key"])
+        self.assertIn("src=erco227",receipts[0]["caption"])
+        self.assertIn("src=dy3ko4nveu0o",receipts[1]["caption"])
+        self.assertEqual(concepts,["product_showcase_main","product_showcase"])
