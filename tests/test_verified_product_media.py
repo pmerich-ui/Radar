@@ -101,6 +101,30 @@ class VerifiedMediaTests(unittest.TestCase):
         self.assertIn("Werbung", receipts[0]["caption"])
         self.assertNotIn("price_evidence", receipts[0])
 
+    def test_first_photo_qr_not_blocked_by_old_image_lock_but_never_repeated(self):
+        from src.verified_product_media import _key, _run_kind
+        self.with_photo()
+        locks = self.checkout / "content-locks"
+        locks.mkdir()
+        old = locks / (_key(self.proof, "image") + ".json")
+        old.write_text("{}")
+        receipts = []
+        def capture(media, receipt, checkout):
+            data = json.loads(Path(receipt).read_text())
+            receipts.append(data)
+            (locks / (data["content_key"] + ".json")).write_text("{}")
+            return "STAGED"
+        with patch("src.verified_product_media.produce", side_effect=self.fake_produce):
+            first = _run_kind(self.feed, self.proofs, self.output, self.checkout,
+                              now=NOW, kind="image", require_photo=True, stage_media=capture)
+            second = _run_kind(self.feed, self.proofs, self.output, self.checkout,
+                               now=NOW, kind="image", require_photo=True, stage_media=capture)
+        self.assertEqual(first["images_staged"], 1)
+        self.assertEqual(second["images_staged"], 0)
+        self.assertEqual(len(receipts), 1)
+        self.assertTrue(old.exists())
+        self.assertEqual(receipts[0]["content_key"], _key(self.proof, "image_product_qr_v1"))
+
     def test_existing_lock_prevents_duplicate_stage(self):
         digest = hashlib.sha256(b"valid only for stub").hexdigest()
         lock = self.checkout / "delivery-locks" / (digest + ".json")
