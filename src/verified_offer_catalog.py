@@ -117,7 +117,7 @@ def select_verified(feed, proofs, *, now=None, limit=MAX_ITEMS):
         identifier = hashlib.sha256(key.encode()).hexdigest()[:24]
         visual_mode = brief.get("visual_mode")
         # No third-party image is loaded for original-typography creatives.
-        image_url = brief["image_url"] if visual_mode != "original_typography" else ""
+        image_url = brief["image_url"] if visual_mode not in ("original_typography", "awin_feed_photo") else ""
         price = float(_chf(brief["price"]))
         doc_offers.append({
             "id": identifier, "name": brief["title"], "merchant": brief["merchant"],
