@@ -6,6 +6,10 @@ Do not print credentials, feed URLs or any individual tracking identifiers.
 import csv
 import io
 import os
+import re
+from datetime import datetime, timezone
+import json
+from pathlib import Path
 from urllib.parse import quote, urlsplit, unquote
 from urllib.request import Request, build_opener, HTTPSHandler
 from .awin_promotions import NoRedirect
@@ -47,21 +51,43 @@ def key_from_working_feed_url(value):
 def select_ch_feeds(rows, existing_url="", limit=MAX_EXTRA_FEEDS):
     if not 0 <= limit <= MAX_EXTRA_FEEDS:
         raise ValueError("AWIN_EXTRA_FEED_LIMIT")
-    candidates = []
+    candidates, crossborder = [], []
     seen = {existing_url.strip()} if existing_url else set()
     for item in rows:
         if not isinstance(item, dict):
             continue
         url = (item.get("URL") or "").strip()
         if (str(item.get("Membership Status", "")).strip().lower() != "active"
-                or str(item.get("Primary Region", "")).strip().upper() != "CH"
                 or str(item.get("Datafeed Format", "")).strip().lower() != "awin"
                 or not authorized_feed_url(url) or url in seen):
             continue
         seen.add(url)
-        candidates.append((str(item.get("Last Imported", "")), url))
+        region = str(item.get("Primary Region", "")).strip().upper()
+        # Primary Region describes the advertiser, not the market of the feed.
+        # Explicit Swiss feeds belonging to joined foreign advertisers are valid
+        # candidates. Other small adjacent-market feeds get a bounded rotation;
+        # the importer still accepts only CHF and the merchant must prove CH delivery.
+        name = str(item.get("Feed Name", ""))
+        swiss_feed = bool(re.search(r"(?i)(?<![a-z0-9])(?:ch|chf|schweiz|switzerland|suisse|svizzera)(?![a-z0-9])", name))
+        if region == "CH" or swiss_feed:
+            candidates.append((str(item.get("Last Imported", "")), url))
+        else:
+            count = str(item.get("No of products", "")).strip().replace(",", "").replace("'", "")
+            language = str(item.get("Language", "")).strip().lower()
+            if (region in {"DE", "AT", "FR", "IT", "LI", "EU"}
+                    and language in {"german", "french", "italian", "english", "de", "fr", "it", "en"}
+                    and count.isdigit() and 0 < int(count) <= 50_000):
+                crossborder.append((str(item.get("Last Imported", "")), url))
     candidates.sort(reverse=True)
-    return [url for _, url in candidates[:limit]]
+    selected = [url for _, url in candidates[:limit]]
+    # No expensive blanket import. At most two small additional feeds, within
+    # the existing total cap. Rotate deterministically each UTC hour.
+    crossborder.sort(reverse=True)
+    if crossborder and len(selected) < limit:
+        offset = int(datetime.now(timezone.utc).timestamp() // 3600) % len(crossborder)
+        rotated = crossborder[offset:] + crossborder[:offset]
+        selected.extend(url for _, url in rotated[:min(2, limit-len(selected))])
+    return selected
 
 
 def retrieve_feed_list(key, *, opener=None):
@@ -100,6 +126,42 @@ def retrieve_feed_list(key, *, opener=None):
     raise ValueError("AWIN_FEED_LIST_UNAVAILABLE")
 
 
+def enhanced_inventory(rows):
+    """Choose documented enhanced feeds from authenticated inventory, not guesses.
+
+    Never persist raw download URLs (they may contain credential material).
+    Only exact documented API route or a supported explicit locale in the
+    feed's metadata is retained, with the active advertiser ID.
+    """
+    selected = set()
+    for item in rows:
+        if not isinstance(item, dict) or str(item.get("Membership Status", "")).strip().lower() != "active":
+            continue
+        if str(item.get("Datafeed Format", "")).strip().lower() not in {"google", "enhanced"}:
+            continue
+        advertiser = str(item.get("Advertiser ID", "")).strip()
+        if not re.fullmatch(r"[1-9][0-9]{0,11}", advertiser):
+            continue
+        try:
+            p = urlsplit(item.get("URL", ""))
+            port = p.port
+        except (ValueError, TypeError):
+            continue
+        prefix = f"/publishers/3142204/awinfeeds/download/{advertiser}-retail-"
+        match = re.fullmatch(re.escape(prefix) + r"([a-z]{2}_[A-Z]{2})\.jsonl", p.path)
+        if (p.scheme == "https" and p.hostname == "api.awin.com" and not p.username and not p.password
+                and port in (None,443) and match):
+            selected.add((advertiser, match.group(1)))
+            continue
+        # Not every inventory URL uses the API host. An explicit locale in
+        # Feed Name or Language still permits constructing the documented route.
+        locale = re.search(r"(?<![A-Za-z0-9])([a-z]{2}_[A-Z]{2})(?![A-Za-z0-9])",
+                           str(item.get("Language", "")) + " " + str(item.get("Feed Name", "")))
+        if locale:
+            selected.add((advertiser, locale.group(1)))
+    return [{"advertiser_id": mid, "locale": locale} for mid, locale in sorted(selected)]
+
+
 def enrich(*, key=None, existing_url=None, fetch_list=retrieve_feed_list,
            importer=import_feed):
     key = key if key is not None else os.getenv("AWIN_DATAFEED_KEY", "")
@@ -129,6 +191,11 @@ def enrich(*, key=None, existing_url=None, fetch_list=retrieve_feed_list,
                 **({"http_code": exc.code} if hasattr(exc, "code") else {}),
                 "attempted": 0, "succeeded": 0}
     feeds = select_ch_feeds(rows, existing_url)
+    if os.getenv("RUNNER_TEMP"):
+        inventory = enhanced_inventory(rows)
+        dest = Path(os.environ["RUNNER_TEMP"]) / "awin-enhanced-inventory.json"
+        dest.write_text(json.dumps(inventory), encoding="utf-8")
+        dest.chmod(0o600)
     passed = 0
     failures = {}
     for url in feeds:
@@ -143,5 +210,4 @@ def enrich(*, key=None, existing_url=None, fetch_list=retrieve_feed_list,
 
 
 if __name__ == "__main__":
-    import json
     print(json.dumps(enrich(), sort_keys=True))
