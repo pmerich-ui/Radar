@@ -141,6 +141,12 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
                 # next product rather than advertising a product nobody can see.
                 continue
             key_kind = "video_product_showcase" if kind == "video" and scripted else kind
+            # Versioned semantic identity for the newly required, exact-photo
+            # QR creative. An older text-only or pre-QR still cannot prove this
+            # purchase format, but every QR photo campaign remains once-only per
+            # product/price/channel. Never delete or reset historical locks.
+            if kind == "image" and brief.get("photo") and brief.get("photo_sha256"):
+                key_kind = "image_product_qr_v1"
             if key_kind == "video_product_showcase":
                 brief["video_concept"] = "product_showcase"
             # Historical secondary-account keys and all existing locks stay intact.

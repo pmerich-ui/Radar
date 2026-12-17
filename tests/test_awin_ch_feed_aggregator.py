@@ -91,6 +91,27 @@ class SwissFeedTest(unittest.TestCase):
         self.assertEqual([u.split("/")[2] for u in opener.urls],
                          ["ui.awin.com", "productdata.awin.com"])
 
+    def test_foreign_advertiser_swiss_feeds_and_small_market_rotation(self):
+        base = "https://productdata.awin.com/"
+        rows = [
+            feed_info(base+"local.csv"),
+            feed_info(base+"swiss.csv", **{"Primary Region":"DE", "Feed Name":"Shop Schweiz CHF"}),
+            feed_info(base+"neighbor.csv", **{"Primary Region":"AT", "Language":"German", "No of products":"5000"}),
+            feed_info(base+"huge.csv", **{"Primary Region":"DE", "Language":"German", "No of products":"500001"}),
+            feed_info(base+"unjoined.csv", **{"Primary Region":"DE", "Feed Name":"CH", "Membership Status":"pending"}),
+        ]
+        chosen = select_ch_feeds(rows, limit=4)
+        self.assertEqual(set(chosen), {base+"local.csv", base+"swiss.csv", base+"neighbor.csv"})
+        self.assertEqual(len(select_ch_feeds(rows, limit=1)), 1)
+
+    def test_enhanced_inventory_uses_only_active_advertised_locales(self):
+        from src.awin_ch_feed_aggregator import enhanced_inventory
+        rows = [feed_info("https://api.awin.com/publishers/3142204/awinfeeds/download/123-retail-de_CH.jsonl?token=fixture",
+                          **{"Advertiser ID":"123", "Datafeed Format":"Google"}),
+                feed_info("https://productdata.awin.com/secret", **{"Advertiser ID":"124", "Datafeed Format":"Google", "Feed Name":"Catalogue fr_CH"}),
+                feed_info("https://api.awin.com/publishers/3142204/awinfeeds/download/125-retail-de_CH.jsonl", **{"Advertiser ID":"125", "Datafeed Format":"Google", "Membership Status":"pending"})]
+        self.assertEqual(enhanced_inventory(rows), [{"advertiser_id":"123","locale":"de_CH"},{"advertiser_id":"124","locale":"fr_CH"}])
+
     def test_enrichment_is_bounded_and_fail_closed(self):
         rows = [feed_info("https://productdata.awin.com/" + str(i) + ".csv")
                 for i in range(12)]
