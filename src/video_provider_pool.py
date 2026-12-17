@@ -180,6 +180,7 @@ def route(frames, durations, audio, voice, fps, target, fallback, *, probes=None
                     raise ValueError("MEDIA_QA_FAILED")
                 os.replace(final,target)
                 attempts.append({"provider":name,"status":"TECHNICAL_PASS","charged":False})
+                print("VIDEO_PROVIDER_ROUTE="+json.dumps({"provider":name,"attempts":attempts}),file=sys.stderr)
                 return {"provider":name,"attempts":attempts,"checks":statuses}
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
                 # Local isolated job: no charge, no external submission, no publication.
@@ -187,6 +188,7 @@ def route(frames, durations, audio, voice, fps, target, fallback, *, probes=None
     fallback()
     passed=qa(target).get("status")=="TECHNICAL_PASS"
     attempts.append({"provider":"local_ffmpeg","status":"TECHNICAL_PASS" if passed else "MEDIA_QA_FAILED","charged":False})
+    print("VIDEO_PROVIDER_ROUTE="+json.dumps({"provider":"local_ffmpeg","attempts":attempts}),file=sys.stderr)
     return {"provider":"local_ffmpeg","attempts":attempts,"checks":statuses}
 
 def prepare_handoff(provider, manifest, destination):
@@ -222,12 +224,43 @@ def prepare_handoff(provider, manifest, destination):
     (destination/"request.json").write_text(json.dumps(request,indent=2),encoding="utf-8")
     return {"provider":provider,"status":request["status"],"job_id":request["job_id"],"publication_authorized":False}
 
+def accept_handoff(package, video, receipt):
+    """Match a returned external draft to its private job and exact bytes.
+    Assertions need independently obtained evidence; this never authorizes publication.
+    """
+    package=Path(package).resolve();video=Path(video).resolve()
+    request=json.loads((package/"request.json").read_text(encoding="utf-8"))
+    proof=json.loads(Path(receipt).read_text(encoding="utf-8"))
+    if request.get("status")!="PRIVATE_HANDOFF_ONLY" or request.get("max_cost_chf")!=0:
+        raise ValueError("INVALID_HANDOFF_REQUEST")
+    job_id=request.get("job_id")
+    unhashed=dict(request);unhashed.pop("job_id",None)
+    if job_id!=hashlib.sha256(json.dumps(unhashed,sort_keys=True).encode()).hexdigest():
+        raise ValueError("HANDOFF_REQUEST_HASH_MISMATCH")
+    if (proof.get("job_id")!=job_id or proof.get("provider")!=request["provider"]
+            or proof.get("sha256")!=_digest(video) or type(proof.get("cost_chf")) not in (int,float)
+            or proof["cost_chf"]!=0 or proof.get("charged") is not False):
+        raise ValueError("HANDOFF_COST_OR_HASH_UNVERIFIED")
+    for key in ("cost_evidence","rights_evidence","product_facts_evidence","disclosure_evidence"):
+        if not isinstance(proof.get(key),str) or not proof[key].strip():
+            raise ValueError("MISSING_"+key.upper())
+    qa=inspect(video)
+    if qa.get("status")!="TECHNICAL_PASS":
+        raise ValueError("HANDOFF_TECHNICAL_QA_FAILED")
+    return {"provider":request["provider"],"job_id":job_id,"sha256":proof["sha256"],
+            "status":"EXTERNAL_DRAFT_TECHNICAL_PASS","publication_authorized":False,
+            "technical_qa":qa}
+
 def main():
     p=argparse.ArgumentParser()
     sub=p.add_subparsers(dest="command",required=True)
     sub.add_parser("status")
     x=sub.add_parser("prepare");x.add_argument("provider",choices=[p[0] for p in PROVIDERS]);x.add_argument("manifest");x.add_argument("destination")
+    y=sub.add_parser("accept");y.add_argument("package");y.add_argument("video");y.add_argument("receipt")
     a=p.parse_args()
-    print(json.dumps(probe_all() if a.command=="status" else prepare_handoff(a.provider,a.manifest,a.destination),indent=2))
+    if a.command=="status":result=probe_all()
+    elif a.command=="prepare":result=prepare_handoff(a.provider,a.manifest,a.destination)
+    else:result=accept_handoff(a.package,a.video,a.receipt)
+    print(json.dumps(result,indent=2))
 
 if __name__=="__main__":main()
