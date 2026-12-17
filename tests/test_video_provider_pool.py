@@ -1,4 +1,5 @@
 import json
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -51,6 +52,25 @@ class PoolTests(unittest.TestCase):
                 r=pool.route([root/"a"],(15,),root/"a.wav",None,24,target,original,
                              probes=[{"provider":"moviepy","ready":True}],adapters={"moviepy":adapter},qa=qa)
             self.assertEqual(r["provider"],"local_ffmpeg")
+
+    def test_external_return_requires_matching_job_hash_and_zero_cost(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); video=root/"video.mp4";video.write_bytes(b"fixture")
+            request={"provider":"invideo","status":"PRIVATE_HANDOFF_ONLY","max_cost_chf":0}
+            request["job_id"]=hashlib.sha256(json.dumps(request,sort_keys=True).encode()).hexdigest()
+            (root/"request.json").write_text(json.dumps(request))
+            receipt=root/"receipt.json"
+            proof={"provider":"invideo","job_id":request["job_id"],
+                   "sha256":hashlib.sha256(video.read_bytes()).hexdigest(),"cost_chf":0,"charged":False}
+            for key in ("cost_evidence","rights_evidence","product_facts_evidence","disclosure_evidence"):
+                proof[key]="synthetic evidence for unit test"
+            with patch.object(pool,"inspect",return_value={"status":"TECHNICAL_PASS"}):
+                receipt.write_text(json.dumps(proof))
+                result=pool.accept_handoff(root,video,receipt)
+                self.assertFalse(result["publication_authorized"])
+                for changed in ({"cost_chf":1},{"charged":None},{"sha256":"wrong"},{"rights_evidence":""}):
+                    receipt.write_text(json.dumps({**proof,**changed}))
+                    with self.assertRaises(ValueError):pool.accept_handoff(root,video,receipt)
 
     def test_confirmed_no_credit_fallback_and_unknown_charge_stop(self):
         rows=registry(json.dumps([dict(name=x,enabled=True,commercial_rights=True,supports_vertical=True,
