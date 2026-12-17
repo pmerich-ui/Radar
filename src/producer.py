@@ -111,8 +111,11 @@ def render(item,path,*,drawer=slide):
         # Immediate hook, early cut, gentle centred movement without clipping captions.
         f=";".join([f"[{i}:v]scale=2160:3840,zoompan=z='1+0.022*sin(PI*on/{duration*30})':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d={duration*30}:s=1080x1920:fps=30,setsar=1,setpts=PTS-STARTPTS[v{i}]" for i,duration in enumerate(durations)]+["[v0][v1][v2]concat=n=3:v=1:a=0,format=yuv420p[v]"])
         cmd+=["-filter_complex_threads","1","-filter_complex",f,"-map","[v]","-map","3:a:0","-t",str(total),"-c:v","libx264","-preset","fast","-crf","19","-r","30","-pix_fmt","yuv420p","-c:a","aac","-b:a","128k","-movflags","+faststart","-threads","2",str(path)]
-        subprocess.run(cmd,check=True,timeout=180)
-    return validate(path)
+        from .video_provider_pool import route
+        result=route(images,durations,audio,None,30,path,
+                     lambda: subprocess.run(cmd,check=True,timeout=180))
+    return {**validate(path),"video_provider":result["provider"],
+            "provider_attempts":result["attempts"],"provider_checks":result["checks"]}
 def produce(root:Path):
     root.mkdir(parents=True,exist_ok=True)
     con=sqlite3.connect(root/"state.sqlite")

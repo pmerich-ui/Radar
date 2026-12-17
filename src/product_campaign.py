@@ -208,7 +208,7 @@ def produce(manifest, output):
     photo, audio, price = validate(brief, manifest.parent)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha256(json.dumps({"renderer_version": 16, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
+    key = hashlib.sha256(json.dumps({"renderer_version": 17, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
     png, mp4 = output / f"{key}.png", output / f"{key}.mp4"
     report = output / f"{key}.json"
     if report.exists():
@@ -254,10 +254,12 @@ def produce(manifest, output):
             filters.append("[4:a]volume=0.16[music];[5:a]highpass=f=80,acompressor=threshold=0.125:ratio=3,apad[voice];[music][voice]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.85[aout]")
             audio_map = "[aout]"
         args += ["-filter_complex_threads","1","-filter_complex",";".join(filters),"-map","[out]","-map",audio_map,"-t","15","-c:v","libx264","-preset","fast","-crf","19","-pix_fmt","yuv420p","-c:a","aac","-movflags","+faststart","-threads","2",str(mp4)]
-        subprocess.run(args,check=True,timeout=180)
+        from .video_provider_pool import route
+        routing = route(frames,(3,4,5,3),audio,voice,24,mp4,
+                        lambda: subprocess.run(args,check=True,timeout=180))
     qa = inspect(mp4)
     result = {"id": key, "image": png.name, "video": mp4.name, "image_sha256": _digest(png),
-              "video_sha256": _digest(mp4), "technical_qa": qa,
+              "video_sha256": _digest(mp4), "technical_qa": qa, "video_provider": routing["provider"], "provider_attempts": routing["attempts"], "provider_checks": routing["checks"],
               "status": "EXTERNAL_EVIDENCE_PENDING" if qa["status"] == "TECHNICAL_PASS" else "BLOCKED",
               "publishable": False, "requires": ["external_price_recheck", "independent_rights_review",
               "affiliate_tracking_review", "platform_publication_capability"]}

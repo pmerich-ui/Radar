@@ -26,6 +26,11 @@ on:
       - 'src/awin_ch_feed_aggregator.py'
       - 'src/verified_product_media.py'
       - 'src/product_campaign.py'
+      - 'src/video_provider_pool.py'
+      - 'src/moviepy_scene_worker.py'
+      - 'src/blender_scene_worker.py'
+      - 'src/video_provider_router.py'
+      - 'video/remotion/**'
       - 'src/media_handoff.py'
       - 'src/buffer_worker.py'
       - 'src/buffer_second_channel.py'
@@ -173,6 +178,16 @@ jobs:
         run: |
           bash scripts/ensure_media.sh
           pip install -r requirements.txt
+      - name: Prepare optional zero-cost MoviePy fallback on the existing public runner
+        if: ${{ !github.event.repository.private }}
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          python -m venv "$RUNNER_TEMP/dealradar-video-venv"
+          "$RUNNER_TEMP/dealradar-video-venv/bin/python" -m pip install --disable-pip-version-check moviepy==2.2.1
+          echo "DEALRADAR_MOVIEPY_PYTHON=$RUNNER_TEMP/dealradar-video-venv/bin/python" >> "$GITHUB_ENV"
+      - name: Probe all twenty video providers without buying or submitting jobs
+        run: python -m src.video_provider_pool status
       - name: Read current Awin Swiss product prices privately
         continue-on-error: true
         env:
