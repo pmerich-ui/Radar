@@ -46,38 +46,55 @@ def slide(item, index, seed, path):
     bg, accent = [("#102340","#84EDD6"),("#302045","#FFCD73"),("#103630","#E1F985")][seed%3]
     image = Image.new("RGB", (1080,1920), bg)
     draw = ImageDraw.Draw(image)
-    def label(x, y, text, size, colour, width=810):
-        f = font(size)
-        line = ""
-        for word in text.split():
-            if draw.textlength(word, font=f)>width:
-                raise ValueError("GUIDE_TEXT_OVERFLOW")
-            if draw.textlength((line+" "+word).strip(), font=f)>width:
-                draw.text((x,y),line,font=f,fill=colour)
-                y += int(size*1.24)
-                line = ""
-            line = (line+" "+word).strip()
-        draw.text((x,y),line,font=f,fill=colour)
-        return y+int(size*1.24)
-    label(78,160,"DEALRADAR SCHWEIZ    /    WERBUNG",33,accent)
-    label(78,250,"RECHENBEISPIEL    •    "+topic.upper(),32,"white")
-    if label(78,355,hook if index==0 else ("Beide Preise in CHF" if index==1 else "Die Auflösung"),68,"white")>655:
-        raise ValueError("GUIDE_TITLE_OVERFLOW")
-    for i,(name,detail,cost) in enumerate([(a,detail_a,cost_a),(b,detail_b,cost_b)]):
-        y = 675+i*270
-        fill = accent if index==2 and cost==min(cost_a,cost_b) else "#F4F6FA"
-        draw.rounded_rectangle((75,y,918,y+235),radius=35,fill=fill)
-        label(110,y+31,("A    " if i==0 else "B    ")+name,38,bg,765)
-        if label(110,y+103, detail if index==0 else money(cost),44 if index==0 else 62,bg,765)>y+230:
-            raise ValueError("GUIDE_ROW_OVERFLOW")
-    line = ["A oder B? Rechne mit.", "Wie gross ist der Unterschied?",
-            ("A" if cost_a<cost_b else "B")+" spart "+money(abs(cost_a-cost_b))][index]
-    if label(78,1240,line,48,accent)>1380:
-        raise ValueError("GUIDE_RESULT_OVERFLOW")
-    if label(78,1390,tip if index==2 else "Beispielbeträge in CHF",34,"white")>1530:
-        raise ValueError("GUIDE_TIP_OVERFLOW")
+    def label(x,y,text,size,colour,width=810,max_height=240):
+        for sz in range(size,27,-2):
+            f=font(sz); lines=[]; line=""
+            for word in text.split():
+                if draw.textlength(word,font=f)>width:
+                    break
+                trial=(line+" "+word).strip()
+                if draw.textlength(trial,font=f)>width and line:
+                    lines.append(line); line=word
+                else:
+                    line=trial
+            else:
+                if line: lines.append(line)
+                if len(lines)*int(sz*1.2)<=max_height:
+                    for line in lines:
+                        draw.text((x,y),line,font=f,fill=colour)
+                        y+=int(sz*1.2)
+                    return y
+        raise ValueError("GUIDE_TEXT_OVERFLOW")
+    label(80,150,"DEALRADAR SCHWEIZ",33,accent)
+    label(80,198,"Werbung in eigener Sache · Rechenbeispiel",28,"white")
+    if index==0:
+        label(80,320,hook,78,"white",max_height=290)
+        for i,(name,detail) in enumerate([(a,detail_a),(b,detail_b)]):
+            y=650+i*270
+            draw.rounded_rectangle((80,y,920,y+238),radius=32,fill="#F4F6FA")
+            label(112,y+30,name,44,bg,760,95)
+            label(112,y+126,detail,47,bg,760,100)
+        label(80,1260,"Welcher Kauf ist günstiger?",48,accent,max_height=160)
+    elif index==1:
+        label(80,315,"Der Endpreis entscheidet.",73,"white",max_height=240)
+        largest=max(cost_a,cost_b)
+        for i,(name,cost) in enumerate([(a,cost_a),(b,cost_b)]):
+            y=650+i*320
+            label(80,y,name,43,"white",max_height=65)
+            label(80,y+90,money(cost),84,accent,max_height=114)
+            draw.rounded_rectangle((80,y+210,920,y+244),radius=17,fill="#586779")
+            end=80+int(840*cost/largest)
+            draw.rounded_rectangle((80,y+210,end,y+244),radius=17,fill=accent)
+    else:
+        winner=a if cost_a<cost_b else b
+        label(80,310,"So viel Unterschied",67,"white",max_height=240)
+        label(80,560,money(abs(cost_a-cost_b)),138,accent,max_height=220)
+        label(80,780,winner+" ist günstiger.",62,"white",max_height=230)
+        draw.rounded_rectangle((80,1050,920,1370),radius=32,fill=accent)
+        label(115,1090,tip,48,bg,765,235)
+        label(80,1420,"Mehr Tipps? Folge DealRadar.",42,"white",max_height=110)
     for k in range(3):
-        draw.rounded_rectangle((78+k*275,1570,330+k*275,1582),radius=6,fill=accent if k<=index else "#576576")
+        draw.rounded_rectangle((80+k*280,1580,340+k*280,1592),radius=6,fill=accent if k<=index else "#576576")
     image.save(path)
 
 
