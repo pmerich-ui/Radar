@@ -230,6 +230,28 @@ def image_ad(brief, photo, price, target, scene="offer", script=None):
         asset_at(280,1130)
         title_at(1170,208,62)
         price_at(1390,85)
+    elif scene=="offer" and photo is not None and brief.get("image_purchase_url"):
+        # The image itself carries a machine-readable exact product route.
+        # Keep product proportion, price and CTA inside the mobile safe area.
+        from .campaign_purchase import purchase_path, draw_purchase_qr
+        from urllib.parse import parse_qs
+        info = purchase_path(brief, parse_qs(urlsplit(brief["image_purchase_url"]).query)["src"][0])
+        if (info["url"] != brief["image_purchase_url"] or info["code"] != brief.get("image_purchase_code")):
+            raise ValueError("PURCHASE_ROUTE_MISMATCH")
+        if brief.get("campaign_channel") == "erco227":
+            title_at(270,175,58)
+            draw.rounded_rectangle((80,460,920,1160),radius=34,fill="#f6f5f3")
+            asset_at(480,1140)
+        else:
+            draw.rounded_rectangle((80,270,920,990),radius=34,fill="#f6f5f3")
+            asset_at(290,970)
+            title_at(1010,165,54)
+        draw_purchase_qr(canvas,info["url"],80,1200,300)
+        draw.text((400,1200),price_text,font=_fit(draw,price_text,bold,510,88),fill=accent)
+        draw.text((400,1305),"QR scannen",font=bold(45),fill="white")
+        draw.text((400,1365),"Zum Produkt",font=regular(39),fill="white")
+        draw.text((400,1425),"Code "+info["code"],font=regular(35),fill=accent)
+        draw.text((80,1520),"DealRadar Schweiz · Profil-Link",font=regular(33),fill="white")
     elif scene=="offer" and photo is not None:
         # Product-first still ad: retain the entire authentic product photo,
         # enlarge it on a clean neutral studio panel; no invented product pixels.
@@ -274,7 +296,7 @@ def produce(manifest, output):
     photo, audio, price = validate(brief, manifest.parent)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha256(json.dumps({"renderer_version": 20, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
+    key = hashlib.sha256(json.dumps({"renderer_version": 21, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
     png, mp4 = output / f"{key}.png", output / f"{key}.mp4"
     report = output / f"{key}.json"
     if report.exists():
