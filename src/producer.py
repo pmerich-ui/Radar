@@ -70,14 +70,25 @@ def slide(item,i,seed,path):
     im.save(path)
 
 def music(path,seconds,seed):
-    rate=22050; notes=[110+seed%43,145+seed%31,180+seed%29,220+seed%37]
+    """Original royalty-free-in-project instrumental; no external audio assets."""
+    rate=22050
+    tempo=112
+    beat=60/tempo
+    root=[110,123.47,130.81,146.83][seed%4]
     with wave.open(str(path),"wb") as wf:
         wf.setnchannels(1);wf.setsampwidth(2);wf.setframerate(rate)
         chunk=bytearray()
         for n in range(rate*seconds):
-            t=n/rate; k=int(t/1.5)%4; env=min(1,(t%1.5)/.08)*min(1,(1.5-t%1.5)/.23)
-            val=(math.sin(2*math.pi*notes[k]*t)+.26*math.sin(4*math.pi*notes[k]*t))*.09*env
-            chunk.extend(int(val*32767).to_bytes(2,"little",signed=True))
+            t=n/rate; phase=t%beat; eighth=t%(beat/2)
+            bar=int(t/(beat*4))%4
+            base=root*[1,1.1892,1.3348,1.1225][bar]
+            kick=.16*math.sin(2*math.pi*(48*phase+13*(1-math.exp(-phase*34))/34))*math.exp(-phase*17)
+            bass=.11*math.sin(2*math.pi*base*t)*min(1,phase/.025)*math.exp(-phase*3)
+            chord=sum(math.sin(2*math.pi*base*r*t) for r in (2,2.3784,2.9966))/3
+            pad=.045*chord*min(1,phase/.05)*math.exp(-phase*1.2)
+            tick=.026*(math.sin(2*math.pi*4271*t)+math.sin(2*math.pi*6137*t))*math.exp(-eighth*65)
+            val=(kick+bass+pad+tick)*min(1,t/.025)*min(1,(seconds-t)/.16)
+            chunk.extend(int(max(-.9,min(.9,val))*32767).to_bytes(2,"little",signed=True))
         wf.writeframes(chunk)
 def validate(p):
     data=json.loads(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration:stream=codec_name,codec_type,width,height,r_frame_rate,pix_fmt","-of","json",str(p)],text=True))
@@ -91,12 +102,15 @@ def render(item,path,*,drawer=slide):
     with tempfile.TemporaryDirectory() as folder:
         t=Path(folder);images=[t/f"{i}.png" for i in range(3)]
         for i,img in enumerate(images):drawer(item,i,seed,img)
-        audio=t/"original.wav";music(audio,18,seed)
+        durations=(3,5,8)
+        total=sum(durations)
+        audio=t/"original.wav";music(audio,total,seed)
         cmd=["ffmpeg","-hide_banner","-loglevel","error","-y"]
-        for p in images:cmd+=["-loop","1","-framerate","30","-t","6","-i",str(p)]
+        for p in images:cmd+=["-i",str(p)]
         cmd+=["-i",str(audio)]
-        f=";".join([f"[{i}:v]zoompan=z='min(zoom+0.0003,1.05)':d=180:s=1080x1920:fps=30,trim=duration=6,setpts=PTS-STARTPTS[v{i}]" for i in range(3)]+["[v0][v1][v2]concat=n=3:v=1:a=0,format=yuv420p[v]"])
-        cmd+=["-filter_complex",f,"-map","[v]","-map","3:a:0","-t","18","-c:v","libx264","-preset","ultrafast","-crf","26","-r","30","-pix_fmt","yuv420p","-c:a","aac","-b:a","96k","-movflags","+faststart",str(path)]
+        # Immediate hook, early cut, gentle centred movement without clipping captions.
+        f=";".join([f"[{i}:v]scale=2160:3840,zoompan=z='1+0.022*sin(PI*on/{duration*30})':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d={duration*30}:s=1080x1920:fps=30,setsar=1,setpts=PTS-STARTPTS[v{i}]" for i,duration in enumerate(durations)]+["[v0][v1][v2]concat=n=3:v=1:a=0,format=yuv420p[v]"])
+        cmd+=["-filter_complex_threads","1","-filter_complex",f,"-map","[v]","-map","3:a:0","-t",str(total),"-c:v","libx264","-preset","fast","-crf","19","-r","30","-pix_fmt","yuv420p","-c:a","aac","-b:a","128k","-movflags","+faststart","-threads","2",str(path)]
         subprocess.run(cmd,check=True,timeout=180)
     return validate(path)
 def produce(root:Path):
