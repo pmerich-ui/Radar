@@ -170,3 +170,36 @@ class VerifiedMediaTests(unittest.TestCase):
                          now=NOW.replace(hour=12), stage_media=lambda *args: "STAGED")
         self.assertEqual(result["images_staged"], 1)
         self.assertEqual(result["videos_staged"], 0)
+
+    def test_scripted_purchase_check_is_distinct_and_deduplicated(self):
+        from src.verified_product_media import _key
+        locks = self.checkout / "content-locks"
+        locks.mkdir()
+        (locks / (_key(self.proof, "video") + ".json")).write_text("{}")
+        seen = []
+        def produce_video(manifest, output):
+            brief = json.loads(Path(manifest).read_text())
+            if brief.get("video_concept") is None:
+                return {}
+            self.assertEqual(brief["video_concept"], "purchase_check")
+            video = Path(output) / "scripted.mp4"
+            video.write_bytes(b"distinct scripted video fixture")
+            return {"video": video.name, "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
+                    "technical_qa": {"status": "TECHNICAL_PASS"}}
+        def stage_video(path, receipt, checkout):
+            data = json.loads(Path(receipt).read_text())
+            seen.append(data)
+            (locks / (data["content_key"] + ".json")).write_text("{}")
+            return "STAGED"
+        with patch("src.verified_product_media.produce", side_effect=produce_video), \
+             patch("src.producer.music", side_effect=lambda p,*a: Path(p).write_bytes(b"audio")):
+            first = run(self.feed, self.proofs, self.output, self.checkout, now=NOW,
+                        scripted=True, stage_media=stage_video)
+            self.assertEqual(first["videos_staged"], 1)
+            self.assertIn("Kaufcheck", seen[0]["caption"])
+            self.assertIn("&offer="+seen[0]["offer_id"]+"#angebote", seen[0]["caption"])
+            self.assertNotEqual(seen[0]["content_key"], _key(self.proof, "video"))
+            second = run(self.feed, self.proofs, self.output, self.checkout, now=NOW,
+                         scripted=True, stage_media=stage_video)
+            self.assertEqual(second["videos_staged"], 0)
+            self.assertEqual(len(seen), 1)

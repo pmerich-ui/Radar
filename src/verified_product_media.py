@@ -72,6 +72,12 @@ def _receipt(brief, digest, content_key, now):
                format(float(brief["price"]), ".2f") +
                ". Geprüftes Angebot auf DealRadar Schweiz. Preise können sich ändern. "
                "Angebot: https://pmerich-ui.github.io/Radar/?src=dy3ko4nveu0o&offer=" + offer_id + "#angebote")
+    if brief.get("video_concept") == "purchase_check":
+        caption = ("Werbung | Affiliate-Link · Kaufcheck: " + brief["title"][:130] +
+                   " · CHF " + format(float(brief["price"]), ".2f") +
+                   " bei " + brief["merchant"][:55] +
+                   ". Lieferkosten und Rückgabebedingungen beim Händler prüfen. Preise können sich ändern. "
+                   "Produkt: https://pmerich-ui.github.io/Radar/?src=dy3ko4nveu0o&offer=" + offer_id + "#angebote")
     return {
         "offer_id": offer_id, "sha256": digest, "channel_handle": TARGET, "content_key": content_key,
         "approved_at": now.isoformat(), "caption": caption,
@@ -82,7 +88,7 @@ def _receipt(brief, digest, content_key, now):
     }
 
 
-def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, priority_path=None, kind):
+def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, priority_path=None, kind, scripted=False):
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     docs, _ = select_verified(feed, evidence, now=now)
     empty = {"images_rendered": 0, "videos_rendered": 0, "images_staged": 0, "videos_staged": 0}
@@ -107,11 +113,14 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
             if not isinstance(proof, dict):
                 continue
             brief = dict(proof, title=row["product_name"], merchant=row["merchant_name"], currency="CHF")
-            content_key = _key(brief, kind)
+            key_kind = "video_purchase_check" if kind == "video" and scripted else kind
+            if key_kind == "video_purchase_check":
+                brief["video_concept"] = "purchase_check"
+            content_key = _key(brief, key_kind)
             # Preserve locks written before prices were normalised.
             price = format(float(brief["price"]), ".2f")
             aliases = {price, price.rstrip("0").rstrip("."), str(float(price)), str(brief["price"])}
-            keys = {hashlib.sha256("|".join((kind, str(brief["merchant_id"]), str(brief["aw_product_id"]), value)).encode()).hexdigest()
+            keys = {hashlib.sha256("|".join((key_kind, str(brief["merchant_id"]), str(brief["aw_product_id"]), value)).encode()).hexdigest()
                     for value in aliases}
             if any((Path(checkout) / "content-locks" / (k + ".json")).exists()
                    and (k != content_key or not expired_reservation(checkout, k)) for k in keys):
@@ -126,7 +135,7 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
                     seed = int(content_key[:8], 16)
                     audio_name = "original-" + content_key[:16] + ".wav"
                     audio_path = Path(evidence).parent / audio_name
-                    music(audio_path, 15, seed)
+                    music(audio_path, 18 if scripted else 15, seed)
                     brief["audio"] = audio_name
                     brief["audio_sha256"] = hashlib.sha256(audio_path.read_bytes()).hexdigest()
                     brief["audio_rights_evidence"] = "dealradar_original_programmatic_synthesis"
@@ -183,10 +192,10 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
     return {"status": "ALL_MEDIA_ALREADY_CLAIMED", **counts}
 
 
-def run(feed, evidence, output, checkout, *, now=None, stage_media=stage, priority_path=None):
+def run(feed, evidence, output, checkout, *, now=None, stage_media=stage, priority_path=None, scripted=False):
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    preferred = "video" if now.hour % 3 == 0 else "image"
-    options = dict(now=now, stage_media=stage_media, priority_path=priority_path)
+    preferred = "video" if scripted or now.hour % 3 == 0 else "image"
+    options = dict(now=now, stage_media=stage_media, priority_path=priority_path, scripted=scripted)
     result = _run_kind(feed, evidence, output, checkout, kind=preferred, **options)
     # Try the alternate format only when no candidate was rendered.
     # Never bypass a delivery lock, occupied slot or ambiguous publisher result.
@@ -206,10 +215,11 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--media-checkout", required=True)
     parser.add_argument("--priority")
+    parser.add_argument("--scripted-video", action="store_true")
     args = parser.parse_args()
     try:
         print(json.dumps(run(args.feed, args.evidence, args.out, args.media_checkout,
-                             priority_path=args.priority)))
+                             priority_path=args.priority, scripted=args.scripted_video)))
         return 0
     except Exception as exc:
         print(json.dumps({"status": "VERIFIED_MEDIA_BLOCKED", "error_type": type(exc).__name__}))
