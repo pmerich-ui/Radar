@@ -121,6 +121,8 @@ def _candidate(document, merchant_id):
     price_section = document.get("product_price") or document
     if not all(isinstance(x, dict) for x in (basic, availability, price_section)):
         return None
+    if any(str(x.get("adult", "")).strip().lower() in {"yes", "true", "1"} for x in (document, basic)):
+        return None
     stock = availability.get("availability", availability.get("stock_status", ""))
     if not isinstance(stock, str) or stock.lower() not in {"in_stock", "instock"}:
         return None
@@ -171,7 +173,7 @@ def _join_existing(feed, new_rows, stamp):
         return 0
     # A validated alternate source can bootstrap a private feed if the main
     # download failed. An existing malformed schema is never overwritten.
-    header = sorted(REQUIRED)
+    header = sorted(REQUIRED | {"dealradar_image_source"})
     existing = set()
     if feed.is_file():
         with feed.open(encoding="utf-8-sig", newline="") as source:
@@ -179,6 +181,8 @@ def _join_existing(feed, new_rows, stamp):
             header = current.fieldnames
             if not header or not REQUIRED.issubset(set(header)):
                 raise ValueError("AWIN_ENHANCED_MERGE_SCHEMA_UNSUPPORTED")
+            if "dealradar_image_source" not in header:
+                header = [*header, "dealradar_image_source"]
             existing = {str(r.get("merchant_id")) + ":" + str(r.get("aw_product_id"))
                         for r in current}
     fresh = []
@@ -210,7 +214,7 @@ def _join_existing(feed, new_rows, stamp):
     return len(new_rows)
 
 
-def run(merchants_path, feed_path, token, *, now=None, reader=_fetch):
+def run(merchants_path, feed_path, token, *, now=None, reader=_fetch, inventory_path=None):
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     if not token:
         return {"status": "AWIN_ENHANCED_TOKEN_MISSING", "products_added": 0}
@@ -240,6 +244,27 @@ def run(merchants_path, feed_path, token, *, now=None, reader=_fetch):
     selected = merchants[hour % len(merchants)]
     merchant_id = str(selected["advertiser_id"])
     locale = LOCALES[(hour // len(merchants)) % len(LOCALES)]
+    if inventory_path is not None and Path(inventory_path).is_file():
+        try:
+            entries = json.loads(Path(inventory_path).read_text(encoding="utf-8"))
+            joined = {str(m["advertiser_id"]): m for m in doc["merchants"]
+                      if isinstance(m, dict) and str(m.get("status_hint", "")).lower() == "active"}
+            valid = sorted({(str(x["advertiser_id"]), x["locale"]) for x in entries
+                            if isinstance(x, dict) and str(x.get("advertiser_id")) in joined
+                            and isinstance(x.get("locale"), str) and re.fullmatch(r"[a-z]{2}_[A-Z]{2}", x["locale"])})
+        except (OSError, ValueError, KeyError, TypeError):
+            return {"status": "AWIN_ENHANCED_INVENTORY_INVALID", "products_added": 0}
+        if not valid:
+            return {"status": "AWIN_NO_USABLE_ADVERTISED_ENHANCED_ROUTE", "products_added": 0}
+        # Prioritize actual Swiss localized feeds, then rotate all other
+        # advertised entries; one GET only, never probe unsupported merchants.
+        swiss = [pair for pair in valid if pair[1].endswith("_CH")]
+        other = [pair for pair in valid if pair not in swiss]
+        tick = now.toordinal()*24 + now.hour
+        pool = other if swiss and other and tick % 4 == 3 else (swiss or other)
+        offset = tick//4 if pool is other and swiss else (tick-tick//4 if swiss and other else tick)
+        merchant_id, locale = pool[offset % len(pool)]
+        selected = joined[merchant_id]
     try:
         raw = reader(f"/publishers/3142204/awinfeeds/download/{merchant_id}-retail-{locale}.jsonl", token)
         documents = _decode_feed(raw)
@@ -290,6 +315,10 @@ def run(merchants_path, feed_path, token, *, now=None, reader=_fetch):
                 "currency": "CHF", "in_stock": "true", "search_price": item["price"],
                 "aw_deep_link": link, "merchant_deep_link": item["url"],
                 "merchant_image_url": item["image"], "feed_retrieved_at": now.isoformat(),
+                # Same documented Awin platform-image grant as a legacy Awin
+                # datafeed. Actual joined active membership and bytes are still
+                # independently verified by awin_image_rights.bind_photo.
+                "dealradar_image_source": "authenticated_awin_datafeed" if item["image"] else "",
             })
         added = _join_existing(feed_path, confirmed, now.isoformat())
         return {"status": "AWIN_ENHANCED_CHECKED", "products_candidates": len(candidates),
@@ -308,10 +337,12 @@ def main():
     p.add_argument("--merchants", required=True)
     p.add_argument("--feed", required=True)
     args = p.parse_args()
-    result = run(args.merchants, args.feed, os.getenv("AWIN_API_TOKEN", "").strip())
+    root = os.getenv("RUNNER_TEMP")
+    inventory = Path(root) / "awin-enhanced-inventory.json" if root else None
+    result = run(args.merchants, args.feed, os.getenv("AWIN_API_TOKEN", "").strip(), inventory_path=inventory)
     print(json.dumps(result, sort_keys=True))
     return 0 if result["status"] in {
-        "AWIN_ENHANCED_CHECKED", "AWIN_ENHANCED_UNAVAILABLE", "AWIN_NO_JOINED_MERCHANTS",
+        "AWIN_ENHANCED_CHECKED", "AWIN_ENHANCED_UNAVAILABLE", "AWIN_NO_JOINED_MERCHANTS", "AWIN_NO_USABLE_ADVERTISED_ENHANCED_ROUTE",
         "AWIN_JOINED_MERCHANTS_UNVERIFIED"} else 2
 
 
