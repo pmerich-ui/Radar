@@ -82,6 +82,8 @@ def real_attribution(rows, catalog):
     tracked = set()
     approved = set()
     channel_counts = {channel: 0 for channel in CODES}
+    channel_approved_counts = {channel: 0 for channel in CODES}
+    channel_commission = {channel: {"pending": Decimal("0"), "approved": Decimal("0")} for channel in CODES}
     offer_counts = {}
     offer_approved_counts = {}
     for row in rows:
@@ -104,20 +106,25 @@ def real_attribution(rows, catalog):
         key = str(transaction_id)
         if key in tracked:
             continue
+        status = str(row.get("commissionStatus", "")).lower()
+        try:
+            value = Decimal(str(amount.get("amount")))
+            if not value.is_finite() or value < 0:
+                continue
+        except InvalidOperation:
+            continue
         tracked.add(key)
         channel_counts[channel] += 1
         offer_counts[offer_id] = offer_counts.get(offer_id, 0) + 1
-        if str(row.get("commissionStatus", "")).lower() == "approved":
-            try:
-                value = Decimal(str(amount.get("amount")))
-                if not value.is_finite() or value <= 0:
-                    continue
-            except InvalidOperation:
-                continue
+        channel_commission[channel][status] += value
+        if status == "approved" and value > 0:
+            channel_approved_counts[channel] += 1
             approved.add(key)
             offer_approved_counts[offer_id] = offer_approved_counts.get(offer_id, 0) + 1
     return {"attributed_chf_transactions": len(tracked),
             "attributed_approved_chf_transactions": len(approved),
             "channel_attributed_transactions": channel_counts,
+            "channel_approved_transactions": channel_approved_counts,
+            "channel_commission_chf": {ch: {status: str(amount) for status, amount in values.items()} for ch, values in channel_commission.items()},
             "offer_attributed_chf_transactions": offer_counts,
             "offer_attributed_approved_chf_transactions": offer_approved_counts}
