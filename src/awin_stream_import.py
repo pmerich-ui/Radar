@@ -34,7 +34,7 @@ def run(url, *, append=False):
                 pool = {}
                 hour = datetime.now(timezone.utc).strftime("%Y%m%d%H")
                 count = scanned = 0
-                header = [*(f for f in reader.fieldnames if f != "feed_retrieved_at"), "feed_retrieved_at"]
+                header = [*(f for f in reader.fieldnames if f not in {"feed_retrieved_at", "dealradar_image_source"}), "feed_retrieved_at", "dealradar_image_source"]
                 seen = set()
                 # Other active Awin merchant feeds may have extra/missing optional
                 # columns. Project into the existing trusted header, but require
@@ -48,7 +48,9 @@ def run(url, *, append=False):
                             raise ValueError("AWIN_EXTRA_FEED_MISSING_REQUIRED_FIELDS")
                         if not required.issubset(set(old_reader.fieldnames or [])):
                             raise ValueError("AWIN_EXISTING_FEED_MISSING_REQUIRED_FIELDS")
-                        header = old_reader.fieldnames
+                        header = list(old_reader.fieldnames)
+                        if "dealradar_image_source" not in header:
+                            header.append("dealradar_image_source")
                         seen = {(r.get("merchant_id", "") + ":" + r.get("aw_product_id", ""))
                                 for r in old_reader if r.get("merchant_id") and r.get("aw_product_id")}
                 with target.with_suffix(".tmp").open("w",encoding="utf-8",newline="") as out:
@@ -77,6 +79,8 @@ def run(url, *, append=False):
                         if append and not row.get("merchant_id"):
                             continue
                         row["feed_retrieved_at"] = datetime.now(timezone.utc).isoformat()
+                        # Only this authenticated Awin import may set this provenance.
+                        row["dealradar_image_source"] = "authenticated_awin_datafeed" if row.get("merchant_image_url") else ""
                         writer.writerow(row)
                         count += 1
                 target.with_suffix(".tmp").replace(target)
@@ -93,3 +97,4 @@ def run(url, *, append=False):
             if isinstance(exc,HTTPError) and exc.code not in (408,429,500,502,503,504): break
             if attempt < 3: time.sleep(15*attempt)
     raise RuntimeError("FEED_DOWNLOAD_FAILED")
+
