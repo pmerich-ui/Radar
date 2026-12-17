@@ -62,6 +62,7 @@ def connect(encrypted: bytes | None, key: bytes) -> sqlite3.Connection:
         )""")
         db.execute("CREATE TABLE IF NOT EXISTS sale_ids (id TEXT PRIMARY KEY)")
         db.execute("CREATE TABLE IF NOT EXISTS attribution_links (id TEXT PRIMARY KEY, url TEXT NOT NULL)")
+        db.execute("CREATE TABLE IF NOT EXISTS attribution_summary (id INTEGER PRIMARY KEY CHECK(id=1), summary TEXT NOT NULL)")
         db.execute("""CREATE TABLE IF NOT EXISTS commission_history (
             event_id INTEGER PRIMARY KEY AUTOINCREMENT,
             transaction_id TEXT NOT NULL,
@@ -167,8 +168,11 @@ def merchant_priority(db: sqlite3.Connection) -> list[dict]:
         item["approved_commission_chf"] += Decimal(amount)
     ordered = sorted(results.values(), key=lambda x: (-x["approved_sales"], -x["approved_commission_chf"], x["advertiser_id"]))
     # Private, runner-local file. Never send amounts or transaction IDs to public logs.
-    return [{"advertiser_id": x["advertiser_id"], "approved_sales": x["approved_sales"]}
-            for x in ordered]
+    ranking = [{"advertiser_id": x["advertiser_id"], "approved_sales": x["approved_sales"]} for x in ordered]
+    summary = db.execute("SELECT summary FROM attribution_summary WHERE id=1").fetchone()
+    if ranking and summary:
+        ranking[0]["offer_priority"] = json.loads(summary[0]).get("offer_attributed_approved_chf_transactions", {})
+    return ranking
 
 
 def run(state_path: Path, token: str, publisher: str, now: datetime,
@@ -203,6 +207,8 @@ def run(state_path: Path, token: str, publisher: str, now: datetime,
             history = [{"id": i, "affiliate_url": url} for i, url in
                        db.execute("SELECT id,url FROM attribution_links")]
             attribution = real_attribution(rows, history)
+            with db:
+                db.execute("INSERT OR REPLACE INTO attribution_summary VALUES (1,?)", (json.dumps(attribution),))
         outcome = apply_transactions(db, rows, now.astimezone(timezone.utc).isoformat())
         # Counts are safe to disclose; transaction IDs, values and individual
         # merchant information remain encrypted and are never logged.
@@ -267,12 +273,13 @@ def main() -> int:
                                 "attributed_chf_transactions": result.get("attributed_chf_transactions", 0),
                                 "attributed_approved_chf_transactions": result.get("attributed_approved_chf_transactions", 0),
                                 "channel_attributed_transactions": result.get("channel_attributed_transactions", {}),
+                                "channel_approved_transactions": result.get("channel_approved_transactions", {}),
                                 "offer_attributed_chf_transactions": result.get("offer_attributed_chf_transactions", {}),
                                 "offer_attributed_approved_chf_transactions": result.get("offer_attributed_approved_chf_transactions", {})}
             destination = Path(args.summary_out)
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(json.dumps(public_aggregate) + "\n", encoding="utf-8")
-        print(json.dumps({"status": "AWIN_LEDGER_ENCRYPTED_SAVED", **result}))
+        print(json.dumps({"status": "AWIN_LEDGER_ENCRYPTED_SAVED", **{k: v for k, v in result.items() if k != "channel_commission_chf"}}))
         return 0
     except Exception as exc:
         # In particular, do not disclose paths, tokens, raw records or HTTP bodies.
