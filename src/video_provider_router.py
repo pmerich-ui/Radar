@@ -66,12 +66,12 @@ def fallback(providers, attempt, max_credits=0):
     for p in candidates(providers, max_credits):
         try:
             result = attempt(p)
-            if result.get("status") == "SUCCEEDED" and result.get("verified_file"):
+            if result.get("status") == "SUCCEEDED" and result.get("verified_file") and result.get("charged") is False:
                 return {"status": "RENDERED_UNREVIEWED", "provider": p.name,
                         "file": result["verified_file"], "attempts": outcomes,
                         "publication_authorized": False}
             outcomes.append({"provider": p.name, "status": result.get("status", "UNKNOWN")})
-            if result.get("charged") or result.get("status") in ("UNKNOWN", "PENDING", "TIMEOUT"):
+            if result.get("charged") is not False or result.get("status") in ("UNKNOWN", "PENDING", "TIMEOUT", "SUBMITTED"):
                 break  # avoid duplicate charges for uncertain outcomes
         except Exception:
             outcomes.append({"provider": p.name, "status": "UNKNOWN"})
