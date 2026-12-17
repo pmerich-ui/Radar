@@ -117,7 +117,23 @@ def _wrap(draw, text, font, width):
     return lines
 
 
-def image_ad(brief, photo, price, target, scene="offer"):
+
+def purchase_script(brief, price):
+    """Original German buying-check storyboard, grounded only in verified inputs.
+    No discount, functionality or delivery promise is inferred.
+    """
+    return [
+        {"scene":"hook", "seconds":4, "headline":"Lohnt sich der Kauf?",
+         "line":brief["title"], "visual":"product_and_price"},
+        {"scene":"detail", "seconds":5, "headline":"01 / Preis einordnen",
+         "line":"Passt der Preis zu deinem Budget?", "visual":"price_and_product"},
+        {"scene":"offer", "seconds":5, "headline":"02 / Vor dem Kauf",
+         "line":"Lieferkosten und Rückgabe beim Händler prüfen.", "visual":"shopping_check"},
+        {"scene":"cta", "seconds":4, "headline":"03 / Angebot ansehen",
+         "line":"Produktlink in der Beschreibung. Preis kann sich ändern.", "visual":"offer_and_link"},
+    ]
+
+def image_ad(brief, photo, price, target, scene="offer", script=None):
     template = _template(brief)
     dark, light, accent = PALETTES[template % 6]
     layout = template // 6
@@ -171,7 +187,40 @@ def image_ad(brief, photo, price, target, scene="offer"):
         draw.rounded_rectangle((80,y,920,y+116),radius=28,fill=accent)
         text="Auf DealRadar ansehen"
         draw.text((110,y+30),text,font=_fit(draw,text,bold,780,48),fill=dark)
-    if scene=="hook":
+    if script:
+        # The actual storyboard drives every visible scene, not only a JSON log.
+        entry = next(s for s in script if s["scene"] == scene)
+        idx = script.index(entry)
+        for i in range(len(script)):
+            x = 80 + i*215
+            draw.rounded_rectangle((x,245,x+196,254),radius=4,fill=accent if i<=idx else light)
+        draw.text((80,285),entry["headline"],font=_fit(draw,entry["headline"],bold,840,68),fill=accent)
+        title_at(390,180,60)
+        if photo is not None and scene in ("hook","detail"):
+            asset_at(590,1080)
+        else:
+            draw.rounded_rectangle((80,600,920,1070),radius=36,fill=dark,outline=accent,width=3)
+            if scene=="offer":
+                for i,word in enumerate(("Lieferkosten","Rückgabebedingungen","Gesamtpreis")):
+                    yy=650+i*115
+                    draw.rounded_rectangle((125,yy,178,yy+53),radius=8,outline=accent,width=4)
+                    draw.text((210,yy),word,font=_fit(draw,word,bold,650,52),fill="white")
+            else:
+                draw.text((125,660),"GEPRÜFTER PREIS",font=bold(36),fill=accent)
+                draw.text((125,751),price_text,font=_fit(draw,price_text,bold,750,138),fill="white")
+                draw.text((125,940),brief["merchant"],font=_fit(draw,brief["merchant"],regular,750,42),fill=accent)
+        if photo is not None and scene in ("hook","detail"):
+            price_at(1110,105)
+        line_font=bold(46)
+        lines=_wrap(draw,entry["line"],line_font,820)
+        if len(lines)>3:
+            line_font=regular(37)
+            lines=_wrap(draw,entry["line"],line_font,820)
+        for i,line in enumerate(lines[:4]):
+            draw.text((80,1250+i*56),line,font=line_font,fill="white")
+        if scene=="cta":
+            cta(1460)
+    elif scene=="hook":
         title_at(270,255,76)
         asset_at(570,1220)
         price_at(1260,138)
@@ -208,7 +257,7 @@ def produce(manifest, output):
     photo, audio, price = validate(brief, manifest.parent)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha256(json.dumps({"renderer_version": 17, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
+    key = hashlib.sha256(json.dumps({"renderer_version": 18, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
     png, mp4 = output / f"{key}.png", output / f"{key}.mp4"
     report = output / f"{key}.json"
     if report.exists():
@@ -222,6 +271,8 @@ def produce(manifest, output):
                   "status": "IMAGE_EVIDENCE_PENDING", "video_status": "AUDIO_EVIDENCE_MISSING", "publishable": False}
         report.write_text(json.dumps(result, indent=2), encoding="utf-8")
         return result
+    script = purchase_script(brief, price) if brief.get("video_concept") == "purchase_check" else None
+    durations = tuple(s["seconds"] for s in script) if script else (3,4,5,3)
     # Four independently composed scenes; no invented product angles.
     import tempfile
     with tempfile.TemporaryDirectory(dir=output) as work:
@@ -234,7 +285,7 @@ def produce(manifest, output):
             if asset_kind and brief.get(asset_kind + "_rights_evidence"):
                 scene_photo = _local_asset(manifest.parent, brief.get(asset_kind + "_photo", ""),
                                            brief.get(asset_kind + "_sha256"))
-            image_ad(brief, scene_photo, price, frame, scene=scene)
+            image_ad(brief, scene_photo, price, frame, scene=scene, script=script)
             frames.append(frame)
         args = ["ffmpeg","-nostdin","-v","error","-y"]
         for frame in frames:
@@ -246,20 +297,20 @@ def produce(manifest, output):
             voice = _local_asset(manifest.parent, brief.get("voice", ""), brief.get("voice_sha256"))
             args += ["-i",str(voice)]
         filters = []
-        for i, duration in enumerate((3,4,5,3)):
+        for i, duration in enumerate(durations):
             filters.append(f"[{i}:v]scale=2160:3840,zoompan=z='1+0.018*sin(PI*on/{duration*24})':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=24,trim=duration={duration},setpts=PTS-STARTPTS,setsar=1[v{i}]")
         filters.append("[v0][v1][v2][v3]concat=n=4:v=1:a=0[out]")
         audio_map = "4:a:0"
         if voice:
             filters.append("[4:a]volume=0.16[music];[5:a]highpass=f=80,acompressor=threshold=0.125:ratio=3,apad[voice];[music][voice]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.85[aout]")
             audio_map = "[aout]"
-        args += ["-filter_complex_threads","1","-filter_complex",";".join(filters),"-map","[out]","-map",audio_map,"-t","15","-c:v","libx264","-preset","fast","-crf","19","-pix_fmt","yuv420p","-c:a","aac","-movflags","+faststart","-threads","2",str(mp4)]
+        args += ["-filter_complex_threads","1","-filter_complex",";".join(filters),"-map","[out]","-map",audio_map,"-t",str(sum(durations)),"-c:v","libx264","-preset","fast","-crf","19","-pix_fmt","yuv420p","-c:a","aac","-movflags","+faststart","-threads","2",str(mp4)]
         from .video_provider_pool import route
-        routing = route(frames,(3,4,5,3),audio,voice,24,mp4,
+        routing = route(frames,durations,audio,voice,24,mp4,
                         lambda: subprocess.run(args,check=True,timeout=180))
     qa = inspect(mp4)
     result = {"id": key, "image": png.name, "video": mp4.name, "image_sha256": _digest(png),
-              "video_sha256": _digest(mp4), "technical_qa": qa, "video_provider": routing["provider"], "provider_attempts": routing["attempts"], "provider_checks": routing["checks"],
+              "video_sha256": _digest(mp4), "technical_qa": qa, "video_provider": routing["provider"], "storyboard": script, "provider_attempts": routing["attempts"], "provider_checks": routing["checks"],
               "status": "EXTERNAL_EVIDENCE_PENDING" if qa["status"] == "TECHNICAL_PASS" else "BLOCKED",
               "publishable": False, "requires": ["external_price_recheck", "independent_rights_review",
               "affiliate_tracking_review", "platform_publication_capability"]}
