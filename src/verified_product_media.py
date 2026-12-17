@@ -88,6 +88,10 @@ def _receipt(brief, digest, content_key, now, target=TARGET):
                    " bei " + brief["merchant"][:55] +
                    ". Lieferkosten und Rückgabebedingungen beim Händler prüfen. Preise können sich ändern. "
                    "Produkt: https://pmerich-ui.github.io/Radar/?src=" + target + "&offer=" + offer_id + "#angebote")
+    if brief.get("image_purchase_url"):
+        caption = ("Werbung | Affiliate-Link · " + brief["image_purchase_url"] +
+                   " · " + brief["title"][:100] + " · CHF " + format(float(brief["price"]), ".2f") +
+                   ". Preis kann sich ändern. Produktcode " + offer_id[:8].upper())
     rights = {}
     if brief.get("image_source") == "authenticated_awin_datafeed":
         rights = {"product_photo_sha256": brief["photo_sha256"], "image_rights_source": brief["image_source"], "image_rights_policy": brief["rights_policy_url"]}
@@ -145,6 +149,15 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
                 brief["campaign_channel"] = target
                 if kind == "video":
                     brief["video_concept"] = "product_showcase_main"
+            if kind == "image":
+                from .campaign_purchase import purchase_path
+                try:
+                    purchase = purchase_path(brief, target)
+                except ValueError:
+                    # A real commercial image must have a valid commission path.
+                    continue
+                brief["image_purchase_url"] = purchase["url"]
+                brief["image_purchase_code"] = purchase["code"]
             content_key = _key(brief, key_kind)
             # Preserve locks written before prices were normalised.
             price = format(float(brief["price"]), ".2f")
