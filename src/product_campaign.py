@@ -230,6 +230,21 @@ def image_ad(brief, photo, price, target, scene="offer", script=None):
         asset_at(280,1130)
         title_at(1170,208,62)
         price_at(1390,85)
+    elif scene=="offer" and photo is not None:
+        # Product-first still ad: retain the entire authentic product photo,
+        # enlarge it on a clean neutral studio panel; no invented product pixels.
+        if brief.get("campaign_channel") == "erco227":
+            title_at(270,175,58)
+            draw.rounded_rectangle((80,460,920,1350),radius=34,fill="#f6f5f3")
+            asset_at(480,1330)
+            price_at(1370,94)
+            cta(1495)
+        else:
+            draw.rounded_rectangle((80,270,920,1160),radius=34,fill="#f6f5f3")
+            asset_at(290,1140)
+            title_at(1190,165,54)
+            price_at(1360,94)
+            cta(1495)
     elif scene=="offer":
         price_at(260,152)
         title_at(450,208,60)
@@ -259,7 +274,7 @@ def produce(manifest, output):
     photo, audio, price = validate(brief, manifest.parent)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha256(json.dumps({"renderer_version": 19, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
+    key = hashlib.sha256(json.dumps({"renderer_version": 20, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
     png, mp4 = output / f"{key}.png", output / f"{key}.mp4"
     report = output / f"{key}.json"
     if report.exists():
