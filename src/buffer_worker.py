@@ -16,7 +16,22 @@ import tempfile
 from . import buffer_delivery
 from .buffer_delivery import deliver
 
-TARGET = "dy3ko4nveu0o"
+TARGET = "dy3ko4nveu0o"  # Legacy guides and locks retain their destination.
+PRIMARY_TARGET = "erco227"
+TARGET_CHANNELS = {
+    TARGET: ("6aeccbd04fd516ebbbb34ca0", "6b165be45ead0a865d40cec8"),
+    PRIMARY_TARGET: ("6aeccbd04fd516ebbbb34ca0", "6aeccdabe29c69a17173a06c"),
+}
+
+def delivery_marker(root, digest, target=TARGET):
+    if target not in TARGET_CHANNELS or not re.fullmatch(r"[a-f0-9]{64}", digest):
+        raise ValueError("INVALID_DELIVERY_TARGET")
+    return Path(root) / "delivery-locks" / (digest + (".erco227" if target == PRIMARY_TARGET else "") + ".json")
+
+def delivery_claims(root, digest):
+    # Global SHA deduplication: identical original media cannot go to a second account.
+    return [p for target in TARGET_CHANNELS if (p := delivery_marker(root, digest, target)).exists()]
+
 KNOWN_COOLDOWN_UNTIL = datetime(2026, 12, 10, 14, 30, tzinfo=timezone.utc)
 
 # Conservative zero-additional-cost and anti-spam guard. Publication remains
@@ -81,6 +96,8 @@ def reconcile_cooldown(root, *, cooldown_file='state/tiktok-cooldown.json', know
 
 def configure_destination(target=TARGET):
     """Resolve the exact public TikTok handle using the authorized account."""
+    if target not in TARGET_CHANNELS:
+        raise ValueError("EXACT_TARGET_CHANNEL_UNAVAILABLE")
     from .buffer_api import call, CHANNELS_QUERY
     orgs = call(CHANNELS_QUERY).get("account", {}).get("organizations", [])
     matches = []
@@ -90,7 +107,7 @@ def configure_destination(target=TARGET):
         for c in channels:
             if str(c.get("service", "")).lower()=="tiktok" and target in {str(c.get("name", "")).lstrip("@"),str(c.get("displayName", "")).lstrip("@")} and c.get("isQueuePaused") is not True:
                 matches.append((org["id"],c["id"]))
-    if target != TARGET or matches != [("6aeccbd04fd516ebbbb34ca0", "6b165be45ead0a865d40cec8")]:
+    if matches != [TARGET_CHANNELS[target]]:
         raise ValueError("EXACT_TARGET_CHANNEL_UNAVAILABLE")
     buffer_delivery.ORG,buffer_delivery.CHANNEL=matches[0]
 
@@ -165,9 +182,12 @@ def run(root):
         return "INVALID_ASSET_PATH"
     digest = hashlib.sha256(video.read_bytes()).hexdigest()
     evidence = json.loads(receipt.read_text(encoding="utf-8"))
-    if evidence.get("sha256") != digest or evidence.get("channel_handle") != TARGET:
+    target = evidence.get("channel_handle")
+    if evidence.get("sha256") != digest or target not in TARGET_CHANNELS:
         return "MEDIA_HASH_MISMATCH"
-    marker = root/"delivery-locks"/(digest+".json")
+    marker = delivery_marker(root, digest, target)
+    if any(p != marker for p in delivery_claims(root, digest)):
+        return "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY"
     if marker.exists():
         if json.loads(marker.read_text()).get("status") != "SCHEDULED":
             return "RECONCILIATION_REQUIRED"
@@ -197,7 +217,7 @@ def run(root):
             return "PUBLICATION_ROLLING_LIMIT"
     except (ValueError, TypeError, OSError):
         return "BUDGET_STATE_UNVERIFIED"
-    configure_destination()
+    configure_destination(target=target)
     try:
         if reconcile_cooldown(root):
             return "TIKTOK_PROVIDER_COOLDOWN"
