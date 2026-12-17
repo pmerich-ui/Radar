@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 from .video_qa_agent import inspect
 from .buffer_delivery import image_qa
-from .buffer_worker import TARGET, git
+from .buffer_worker import TARGET, TARGET_CHANNELS, delivery_marker, delivery_claims, git
 
 FLAGS = ("rights_verified", "facts_verified", "publication_authorized")
 AFFILIATE_FLAGS = ("price_verified", "delivery_verified", "affiliate_verified", "disclosure_verified")
@@ -39,7 +39,7 @@ def stage(video, receipt, checkout, qa=inspect, git_call=git):
     if ext not in (".mp4", ".png", ".jpg", ".jpeg") or not 0 < len(data) <= 100*1024*1024:
         raise ValueError("INVALID_MEDIA")
     ready_name = "video.mp4" if ext == ".mp4" else "image" + ext
-    if evidence.get("sha256") != digest or evidence.get("channel_handle") != TARGET:
+    if evidence.get("sha256") != digest or evidence.get("channel_handle") not in TARGET_CHANNELS:
         raise ValueError("MEDIA_HASH_MISMATCH")
     if any(evidence.get(k) is not True for k in FLAGS) or type(evidence.get("affiliate_ad")) is not bool:
         raise ValueError("PUBLICATION_EVIDENCE_REQUIRED")
@@ -62,7 +62,7 @@ def stage(video, receipt, checkout, qa=inspect, git_call=git):
     ready = root/"ready"
     if not ready.resolve().is_relative_to(root):
         raise ValueError("INVALID_ASSET_PATH")
-    if (root/"delivery-locks"/(digest+".json")).exists():
+    if delivery_claims(root, digest):
         return "DUPLICATE_PREVENTED"
     content_key = evidence.get("content_key")
     if content_key is not None and (not isinstance(content_key, str) or
@@ -89,8 +89,10 @@ def stage(video, receipt, checkout, qa=inspect, git_call=git):
             raise ValueError("INVALID_READY_SLOT")
         renewal = bool(content_key and expired_reservation(root, content_key))
         if old == digest and not renewal:
-            return "ALREADY_STAGED"
-        marker = root / "delivery-locks" / (old + ".json")
+            return "ALREADY_STAGED" if previous.get("channel_handle", TARGET) == evidence.get("channel_handle") else "DUPLICATE_PREVENTED"
+        marker = delivery_marker(root, old, previous.get("channel_handle", TARGET))
+        if any(p != marker for p in delivery_claims(root, old)):
+            raise ValueError("READY_SLOT_OCCUPIED")
         if marker.exists():
             # Never replace an uncertain or in-flight provider mutation.
             if not marker.is_file() or json.loads(marker.read_text()).get("status") != "SCHEDULED":

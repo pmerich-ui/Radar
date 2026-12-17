@@ -46,6 +46,8 @@ class AwinClickrefTests(unittest.TestCase):
         self.assertEqual(result["attributed_approved_chf_transactions"], 1)
         self.assertEqual(result["channel_attributed_transactions"]["dy3ko4nveu0o"], 1)
         self.assertEqual(result["channel_attributed_transactions"]["erco227"], 1)
+        self.assertEqual(result["channel_commission_chf"]["erco227"]["pending"], "1.00")
+        self.assertEqual(result["channel_commission_chf"]["dy3ko4nveu0o"]["approved"], "1.00")
         self.assertEqual(result["offer_attributed_chf_transactions"][OFFER], 2)
         self.assertEqual(result["offer_attributed_approved_chf_transactions"][OFFER], 1)
 

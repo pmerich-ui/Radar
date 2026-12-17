@@ -139,6 +139,7 @@ def select_verified(feed, proofs, *, now=None, limit=MAX_ITEMS):
         try:
             offer["channel_links"] = {
                 "dy3ko4nveu0o": tagged_link(url, identifier, "dy3ko4nveu0o"),
+                "erco227": tagged_link(url, identifier, "erco227"),
             }
         except ValueError:
             pass

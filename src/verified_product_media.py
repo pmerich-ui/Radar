@@ -17,7 +17,7 @@ import subprocess
 from .verified_offer_catalog import select_verified
 from .product_campaign import produce
 from .media_handoff import stage, expired_reservation
-from .buffer_worker import TARGET
+from .buffer_worker import TARGET, PRIMARY_TARGET, TARGET_CHANNELS, delivery_claims
 
 
 def rank_proven_rows(rows, priority_path=None):
@@ -30,6 +30,7 @@ def rank_proven_rows(rows, priority_path=None):
         if not isinstance(data, list) or len(data) > 5000:
             raise ValueError("INVALID_PRIORITY")
         ranking = {}
+        offer_ranking = {}
         for record in data:
             if not isinstance(record, dict):
                 raise ValueError("INVALID_PRIORITY")
@@ -38,8 +39,15 @@ def rank_proven_rows(rows, priority_path=None):
             if not merchant.isdigit() or type(sales) is not int or not 0 <= sales <= 10_000_000:
                 raise ValueError("INVALID_PRIORITY")
             ranking[merchant] = sales
-        return sorted(rows, key=lambda row: -ranking.get(str(row.get("merchant_id", "")), 0))
-    except (OSError, ValueError, TypeError):
+            for offer, count in record.get("offer_priority", {}).items():
+                if not re.fullmatch(r"[0-9a-f]{24}", offer) or type(count) is not int or not 0 <= count <= 10_000_000:
+                    raise ValueError("INVALID_OFFER_PRIORITY")
+                offer_ranking[offer] = count
+        def score(row):
+            offer = hashlib.sha256((str(row.get("merchant_id", "")) + ":" + str(row.get("aw_product_id", ""))).encode()).hexdigest()[:24]
+            return (-offer_ranking.get(offer, 0), -ranking.get(str(row.get("merchant_id", "")), 0))
+        return sorted(rows, key=score)
+    except (OSError, ValueError, TypeError, AttributeError):
         # A broken private ranking must never block already proven product facts.
         return rows
 
@@ -65,21 +73,23 @@ def _key(brief, kind):
     return hashlib.sha256(basis.encode("utf-8")).hexdigest()
 
 
-def _receipt(brief, digest, content_key, now):
+def _receipt(brief, digest, content_key, now, target=TARGET):
+    if target not in TARGET_CHANNELS:
+        raise ValueError("INVALID_TARGET")
     offer_id = hashlib.sha256((str(brief["merchant_id"]) + ":" + str(brief["aw_product_id"])).encode()).hexdigest()[:24]
     caption = ("Werbung | Affiliate-Link · " + brief["title"][:130] +
                " bei " + brief["merchant"][:55] + " · CHF " +
                format(float(brief["price"]), ".2f") +
                ". Geprüftes Angebot auf DealRadar Schweiz. Preise können sich ändern. "
-               "Angebot: https://pmerich-ui.github.io/Radar/?src=dy3ko4nveu0o&offer=" + offer_id + "#angebote")
-    if brief.get("video_concept") in ("purchase_check", "product_showcase"):
+               "Angebot: https://pmerich-ui.github.io/Radar/?src=" + target + "&offer=" + offer_id + "#angebote")
+    if brief.get("video_concept") in ("purchase_check", "product_showcase", "product_showcase_main"):
         caption = ("Werbung | Affiliate-Link · Kaufcheck: " + brief["title"][:130] +
                    " · CHF " + format(float(brief["price"]), ".2f") +
                    " bei " + brief["merchant"][:55] +
                    ". Lieferkosten und Rückgabebedingungen beim Händler prüfen. Preise können sich ändern. "
-                   "Produkt: https://pmerich-ui.github.io/Radar/?src=dy3ko4nveu0o&offer=" + offer_id + "#angebote")
+                   "Produkt: https://pmerich-ui.github.io/Radar/?src=" + target + "&offer=" + offer_id + "#angebote")
     return {
-        "offer_id": offer_id, "sha256": digest, "channel_handle": TARGET, "content_key": content_key,
+        "offer_id": offer_id, "sha256": digest, "channel_handle": target, "content_key": content_key,
         "approved_at": now.isoformat(), "caption": caption,
         "affiliate_ad": True, "rights_verified": True, "facts_verified": True,
         "publication_authorized": True, "price_verified": True,
@@ -88,7 +98,7 @@ def _receipt(brief, digest, content_key, now):
     }
 
 
-def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, priority_path=None, kind, scripted=False):
+def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, priority_path=None, kind, scripted=False, target=TARGET, preferred_offer=None):
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     docs, _ = select_verified(feed, evidence, now=now)
     empty = {"images_rendered": 0, "videos_rendered": 0, "images_staged": 0, "videos_staged": 0}
@@ -103,7 +113,11 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
     candidates, seen = [], set()
     render_failures = attempts = 0
     with Path(feed).open(encoding="utf-8-sig", newline="") as stream:
-        for row in sorted(rank_proven_rows(csv.DictReader(stream), priority_path), key=lambda row: (sales_price_rank(row), seasonal_rank(row, now))):
+        def order(row):
+            offer_id = hashlib.sha256((str(row.get("merchant_id", "")) + ":" + str(row.get("aw_product_id", ""))).encode()).hexdigest()[:24]
+            return (0 if offer_id == preferred_offer else 1, sales_price_rank(row), seasonal_rank(row, now))
+        ordered_rows = rank_proven_rows(sorted(csv.DictReader(stream), key=order), priority_path)
+        for row in sorted(ordered_rows, key=lambda row: order(row)[0]):
             url = row.get("aw_deep_link")
             if url not in allowed or url in seen:
                 continue
@@ -113,7 +127,7 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
             if not isinstance(proof, dict):
                 continue
             brief = dict(proof, title=row["product_name"], merchant=row["merchant_name"], currency="CHF")
-            if kind == "video" and (brief.get("visual_mode") == "original_typography"
+            if (kind == "video" or target == PRIMARY_TARGET) and (brief.get("visual_mode") == "original_typography"
                                     or not brief.get("photo") or not brief.get("photo_sha256")):
                 # The offer remains valid for the catalog/images. Move on to the
                 # next product rather than advertising a product nobody can see.
@@ -121,6 +135,12 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
             key_kind = "video_product_showcase" if kind == "video" and scripted else kind
             if key_kind == "video_product_showcase":
                 brief["video_concept"] = "product_showcase"
+            # Historical secondary-account keys and all existing locks stay intact.
+            if target == PRIMARY_TARGET:
+                key_kind += "_erco227"
+                brief["campaign_channel"] = target
+                if kind == "video":
+                    brief["video_concept"] = "product_showcase_main"
             content_key = _key(brief, key_kind)
             # Preserve locks written before prices were normalised.
             price = format(float(brief["price"]), ".2f")
@@ -173,11 +193,11 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
     if not candidates:
         return {"status": "NO_NEW_VERIFIED_" + kind.upper(), **counts}
     for media, brief, digest, content_key in candidates:
-        if (Path(checkout) / "delivery-locks" / (digest + ".json")).exists():
+        if delivery_claims(checkout, digest):
             continue
         with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json",
                                          dir=Path(evidence).parent) as temporary:
-            receipt = _receipt(brief, digest, content_key, now)
+            receipt = _receipt(brief, digest, content_key, now, target)
             offer = next((o for o in docs if o["id"] == receipt["offer_id"] and o["affiliate_url"] == brief["affiliate_url"]), None)
             if offer is None:
                 continue
@@ -199,10 +219,10 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
     return {"status": "ALL_MEDIA_ALREADY_CLAIMED", **counts}
 
 
-def run(feed, evidence, output, checkout, *, now=None, stage_media=stage, priority_path=None, scripted=False):
+def run(feed, evidence, output, checkout, *, now=None, stage_media=stage, priority_path=None, scripted=False, target=TARGET, preferred_offer=None):
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     preferred = "video" if scripted or now.hour % 3 == 0 else "image"
-    options = dict(now=now, stage_media=stage_media, priority_path=priority_path, scripted=scripted)
+    options = dict(now=now, stage_media=stage_media, priority_path=priority_path, scripted=scripted, target=target, preferred_offer=preferred_offer)
     result = _run_kind(feed, evidence, output, checkout, kind=preferred, **options)
     # Try the alternate format only when no candidate was rendered.
     # Never bypass a delivery lock, occupied slot or ambiguous publisher result.
@@ -212,6 +232,28 @@ def run(feed, evidence, output, checkout, *, now=None, stage_media=stage, priori
         alternate_result["render_failures"] = (result.get("render_failures", 0)
                                                + alternate_result.get("render_failures", 0))
         return alternate_result
+    return result
+
+
+def run_dual(feed, evidence, output, checkout, **options):
+    """One serialized slot. Primary gets first chance; a completed primary
+    offer gives the secondary a chance at its own original creative next run."""
+    from .buffer_worker import delivery_marker
+    first, preferred = PRIMARY_TARGET, None
+    try:
+        previous = json.loads((Path(checkout) / "ready/receipt.json").read_text())
+        old_target = previous["channel_handle"]
+        marker = delivery_marker(checkout, previous["sha256"], old_target)
+        if previous.get("affiliate_ad") is True and old_target == PRIMARY_TARGET and json.loads(marker.read_text()).get("status") == "SCHEDULED":
+            first = TARGET
+            preferred = previous.get("offer_id")
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    for target in (first, TARGET if first == PRIMARY_TARGET else PRIMARY_TARGET):
+        result = run(feed, evidence, output, checkout, target=target,
+                     preferred_offer=preferred if target == TARGET else None, **options)
+        if result["status"] not in ("NO_NEW_VERIFIED_VIDEO", "NO_NEW_VERIFIED_IMAGE", "ALL_MEDIA_ALREADY_CLAIMED", "NO_VERIFIED_MEDIA"):
+            return {**result, "channel_handle": target}
     return result
 
 
@@ -225,7 +267,7 @@ def main():
     parser.add_argument("--scripted-video", action="store_true")
     args = parser.parse_args()
     try:
-        print(json.dumps(run(args.feed, args.evidence, args.out, args.media_checkout,
+        print(json.dumps(run_dual(args.feed, args.evidence, args.out, args.media_checkout,
                              priority_path=args.priority, scripted=args.scripted_video)))
         return 0
     except Exception as exc:

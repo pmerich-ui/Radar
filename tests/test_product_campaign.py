@@ -81,6 +81,21 @@ class CampaignTest(unittest.TestCase):
             with Image.open(target) as img:
                 self.assertEqual(img.getpixel((500, 820)), (170, 238, 204), entry["scene"])
 
+    def test_primary_storyboard_is_distinct_with_exact_product(self):
+        primary = dict(self.brief, campaign_channel="erco227", video_concept="product_showcase_main")
+        secondary = dict(self.brief, video_concept="product_showcase")
+        first = purchase_script(primary, Decimal("19.90"))
+        second = purchase_script(secondary, Decimal("19.90"))
+        self.assertNotEqual(first, second)
+        self.assertEqual(sum(scene["seconds"] for scene in first), 18)
+        for index, (a, b) in enumerate(zip(first, second)):
+            left, right = self.root / f"a{index}.png", self.root / f"b{index}.png"
+            image_ad(primary, self.photo, Decimal("19.90"), left, a["scene"], first)
+            image_ad(secondary, self.photo, Decimal("19.90"), right, b["scene"], second)
+            self.assertNotEqual(sha(left), sha(right))
+            with Image.open(left) as img:
+                self.assertEqual(img.getpixel((500, 820)), (170, 238, 204))
+
     def test_no_photo_never_creates_video(self):
         self.brief.pop("photo")
         self.brief.pop("photo_sha256")

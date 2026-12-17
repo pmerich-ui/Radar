@@ -168,12 +168,14 @@ def main():
     parser.add_argument("media_checkout")
     args = parser.parse_args()
     try:
-        result = audit(args.media_checkout)
-        if result.get("verified_posts"):
-            from .publication_evidence_store import persist_verified
-            result["durable_publication_evidence"] = persist_verified(args.media_checkout, result)
-        print(json.dumps({"primary": result}, sort_keys=True))
-        if result.get("status") in {"PROVIDER_HISTORY_UNVERIFIED", "BUFFER_CONFIGURATION_MISSING"}:
+        primary = audit(args.media_checkout, channel_handle="erco227")
+        secondary = audit(args.media_checkout, channel_handle="dy3ko4nveu0o")
+        for result in (primary, secondary):
+            if result.get("verified_posts"):
+                from .publication_evidence_store import persist_verified
+                result["durable_publication_evidence"] = persist_verified(args.media_checkout, result)
+        print(json.dumps({"primary": primary, "secondary": secondary}, sort_keys=True))
+        if any(result.get("status") in {"PROVIDER_HISTORY_UNVERIFIED", "BUFFER_CONFIGURATION_MISSING"} for result in (primary, secondary)):
             return 2
     except Exception as exc:
         print(json.dumps({"status": "LOCK_HISTORY_INVALID", "error_type": type(exc).__name__}))
