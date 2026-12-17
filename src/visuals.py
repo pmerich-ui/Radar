@@ -67,59 +67,51 @@ def product_kind(topic):
     return "checklist"
 
 def frame(image,item,stage,seed):
-    """Render 3 illustrated video keyframes: hook, contrast, practical resolution."""
+    """Full-resolution editorial cards. No invented product photos or claims."""
     lang,topic,angle,hook,facts=item
     d=ImageDraw.Draw(image)
     w,h=image.size
     for y in range(h):
         t=y/h
         d.line((0,y,w,y),fill=(int(10+11*t),int(30+17*t),int(34+8*t)))
-    d.rounded_rectangle((35,39,685,113),radius=18,fill="#d4ff7c")
     fn=lambda size: ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",size)
-    def lines(text,x,y,max_width,sz,color=INK):
-        words=text.split();current="";ls=[]
-        for word in words:
-            test=(current+" "+word).strip()
-            if d.textbbox((0,0),test,font=fn(sz))[2]>max_width and current:
-                ls.append(current);current=word
-            else:current=test
-        ls.append(current)
-        for l in ls[:5]:
-            d.text((x,y),l,font=fn(sz),fill=color);y+=int(sz*1.35)
-        return y
-    d.text((56,57),"DEALRADAR SCHWEIZ",font=fn(29),fill=DARK)
-    for k in range(7):
-        xx=30+(seed//(k+3)+k*131)%665; yy=150+(k*173+seed//11)%990
-        d.ellipse((xx,yy,xx+6,yy+6),fill="#355251")
+    def lines(text,x,y,width,size,colour=INK,max_height=420):
+        for sz in range(size,27,-2):
+            f=fn(sz); rows=[]; current=""
+            for word in text.split():
+                if d.textlength(word,font=f)>width: break
+                trial=(current+" "+word).strip()
+                if current and d.textlength(trial,font=f)>width:
+                    rows.append(current);current=word
+                else: current=trial
+            else:
+                rows.append(current)
+                if len(rows)*int(sz*1.22)<=max_height:
+                    for row in rows:
+                        d.text((x,y),row,font=f,fill=colour);y+=int(sz*1.22)
+                    return y
+        raise ValueError("VISUAL_TEXT_OVERFLOW")
+    lines("DEALRADAR SCHWEIZ",80,150,840,32,LIME)
+    lines("Werbung in eigener Sache · Einkaufstipp" if lang=="de" else "Shopping guide · promotional content",80,200,840,28,INK)
+    tips=facts.split("|")
     if stage==0:
-        lines(hook,56,165,600,57,LIME)
-        kind=product_kind(topic)
-        d.rounded_rectangle((75,442,645,1058),radius=38,fill="#183e3c",outline="#4a6e65",width=3)
-        shape(d,kind,200,515,.87)
-        d.rounded_rectangle((110,952,609,1035),radius=20,fill=CORAL)
-        lines("ECHT EIN DEAL?",140,967,440,32,DARK)
+        lines(topic.upper(),80,300,840,36,LIME)
+        lines(hook,80,405,840,86,INK,450)
+        d.rounded_rectangle((80,920,920,1320),radius=40,fill=LIME)
+        lines(tips[0],120,980,750,70,DARK,310)
     elif stage==1:
-        lines("ERWARTUNG  /  REALITÄT",40,161,640,42,LIME)
-        d.rounded_rectangle((42,306,678,956),radius=28,fill="#173d3b")
-        d.line((360,323,360,946),fill="#4a6862",width=5)
-        kind=product_kind(topic)
-        shape(d,kind,47,430,.74)
-        shape(d,kind,370,470,.64)
-        d.ellipse((84,347,147,410),fill=LIME)
-        d.text((95,355),"+",font=fn(47),fill=DARK)
-        d.ellipse((570,347,632,410),fill=CORAL)
-        d.text((582,353),"?",font=fn(43),fill=DARK)
-        lines("WAS KOSTET ES WIRKLICH?",58,1020,610,30,INK)
+        lines("Worauf es ankommt" if lang=="de" else "What matters",80,320,840,78,LIME,300)
+        for j,tip in enumerate(tips[:2]):
+            y=650+j*350
+            d.rounded_rectangle((80,y,920,y+290),radius=34,fill="#F0F5F2")
+            lines(tip,120,y+60,750,61,DARK,200)
     else:
-        facts3=facts.split("|")
-        lines("3 CHECKS VOR DEM KAUF",45,163,640,44,LIME)
-        for j,fact in enumerate(facts3):
-            y=315+j*212
-            d.rounded_rectangle((35,y,685,y+178),radius=23,fill="#20443f",outline="#4b6b62",width=3)
-            d.rounded_rectangle((60,y+38,128,y+105),radius=17,fill=LIME)
-            d.text((83,y+45),str(j+1),font=fn(39),fill=DARK)
-            lines(fact,158,y+29,480,30,INK)
-        d.rounded_rectangle((82,998,637,1107),radius=22,fill=LIME)
-        lines("MEHR DEALS? FOLGE UNS.",111,1032,500,27,DARK)
-    d.text((46,1219),"DealRadar Schweiz  ·  Werbung",font=fn(19),fill="#b5d3c3")
+        lines("Vor dem Kauf" if lang=="de" else "Before buying",80,300,840,77,LIME,280)
+        for j,tip in enumerate(tips):
+            y=570+j*245
+            d.rounded_rectangle((80,y,920,y+200),radius=26,fill="#214440")
+            lines(tip,110,y+30,780,45,INK,145)
+        lines("Mehr Tipps? Folge DealRadar." if lang=="de" else "Follow DealRadar for more tips.",80,1390,840,44,LIME,130)
+    for k in range(3):
+        d.rounded_rectangle((80+k*280,1580,340+k*280,1592),radius=6,fill=LIME if k<=stage else "#48615D")
     return image
