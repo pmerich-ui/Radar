@@ -99,6 +99,8 @@ class EnhancedFeedTest(unittest.TestCase):
         self.assertTrue(_affiliate_from_feed(row))
         self.assertEqual(row["search_price"], "24.90")
         self.assertEqual(row["merchant_deep_link"], PRODUCT_URL)
+        self.assertEqual(row["dealradar_image_source"], "authenticated_awin_datafeed")
+        self.assertEqual(self.rows()[0]["dealradar_image_source"], "")
         self.assertEqual(len(calls), 2)
 
     def test_same_candidate_does_not_append_again(self):
@@ -124,6 +126,25 @@ class EnhancedFeedTest(unittest.TestCase):
         result = run(self.merchants, self.feed, "fixture-token", now=NOW, reader=reader)
         self.assertEqual(result["products_added"], 0)
         self.assertEqual(len(calls), 1)
+
+    def test_adult_candidate_is_not_imported(self):
+        item = product()
+        item["product_basic"]["adult"] = "yes"
+        self.assertIsNone(_candidate(item, MERCHANT))
+
+    def test_advertised_feed_inventory_prevents_blind_404_probes(self):
+        self.merchants.write_text(json.dumps({"status":"COMPLETED","merchants":[{"advertiser_id":"123","name":"Shop","status_hint":"active"}]}))
+        inv = self.root / "inventory.json"
+        inv.write_text(json.dumps([{"advertiser_id":"123","locale":"fr_CH"},{"advertiser_id":"999","locale":"de_CH"}]))
+        reader, calls = self.reader()
+        result = run(self.merchants,self.feed,"fixture-token",now=NOW,reader=reader,inventory_path=inv)
+        self.assertEqual(result["products_added"],1)
+        self.assertIn("123-retail-fr_CH.jsonl",calls[0][0])
+        inv.write_text("[]")
+        calls.clear()
+        result = run(self.merchants,self.feed,"fixture-token",now=NOW,reader=reader,inventory_path=inv)
+        self.assertEqual(result["status"],"AWIN_NO_USABLE_ADVERTISED_ENHANCED_ROUTE")
+        self.assertEqual(calls,[])
 
     def test_missing_primary_feed_bootstraps_private_alternate(self):
         self.feed.unlink()
