@@ -102,7 +102,7 @@ def _receipt(brief, digest, content_key, now, target=TARGET):
     }
 
 
-def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, priority_path=None, kind, scripted=False, target=TARGET, preferred_offer=None):
+def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, priority_path=None, kind, scripted=False, target=TARGET, preferred_offer=None, batch_seen=None, render_limit=None, require_photo=False, rendered=None):
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     docs, _ = select_verified(feed, evidence, now=now)
     empty = {"images_rendered": 0, "videos_rendered": 0, "images_staged": 0, "videos_staged": 0}
@@ -131,7 +131,7 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
             if not isinstance(proof, dict):
                 continue
             brief = dict(proof, title=row["product_name"], merchant=row["merchant_name"], currency="CHF")
-            if (kind == "video" or target == PRIMARY_TARGET) and (brief.get("visual_mode") == "original_typography"
+            if (require_photo or kind == "video" or target == PRIMARY_TARGET) and (brief.get("visual_mode") == "original_typography"
                                     or not brief.get("photo") or not brief.get("photo_sha256")):
                 # The offer remains valid for the catalog/images. Move on to the
                 # next product rather than advertising a product nobody can see.
@@ -154,7 +154,9 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
             if any((Path(checkout) / "content-locks" / (k + ".json")).exists()
                    and (k != content_key or not expired_reservation(checkout, k)) for k in keys):
                 continue
-            if attempts >= (3 if kind == "video" else 50):
+            if batch_seen is not None and content_key in batch_seen:
+                continue
+            if attempts >= (render_limit if render_limit is not None else (3 if kind == "video" else 50)):
                 break
             attempts += 1
             try:
@@ -186,6 +188,17 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
                                     or result.get("product_photo_scenes") != 4
                                     or result.get("product_photo_sha256") != brief.get("photo_sha256")):
                 continue
+            if batch_seen is not None or rendered is not None:
+                from .buffer_delivery import image_qa
+                path = root / media_name
+                if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+                    render_failures += 1
+                    continue
+                if kind == "image" and not image_qa(path):
+                    render_failures += 1
+                    continue
+                if rendered is not None:
+                    rendered(kind, content_key, digest)
             candidates.append((root / media_name, brief, digest, content_key))
             # A video render is expensive. At most three new candidate videos
             # per hourly invocation; only one may enter the publishing slot.
@@ -194,6 +207,8 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
     counts = {**empty, "images_rendered": len(candidates) if kind == "image" else 0,
               "videos_rendered": len(candidates) if kind == "video" else 0,
               "render_failures": render_failures}
+    if stage_media is None:
+        return {"status": "BATCH_RENDERED", **counts}
     if not candidates:
         return {"status": "NO_NEW_VERIFIED_" + kind.upper(), **counts}
     for media, brief, digest, content_key in candidates:
@@ -223,10 +238,10 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
     return {"status": "ALL_MEDIA_ALREADY_CLAIMED", **counts}
 
 
-def run(feed, evidence, output, checkout, *, now=None, stage_media=stage, priority_path=None, scripted=False, target=TARGET, preferred_offer=None):
+def run(feed, evidence, output, checkout, *, now=None, stage_media=stage, priority_path=None, scripted=False, target=TARGET, preferred_offer=None, prefer_image=False, require_photo=False, render_limit=None, rendered=None):
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    preferred = "video" if scripted or now.hour % 3 == 0 else "image"
-    options = dict(now=now, stage_media=stage_media, priority_path=priority_path, scripted=scripted, target=target, preferred_offer=preferred_offer)
+    preferred = "image" if prefer_image else ("video" if scripted or now.hour % 3 == 0 else "image")
+    options = dict(now=now, stage_media=stage_media, priority_path=priority_path, scripted=scripted, target=target, preferred_offer=preferred_offer, require_photo=require_photo, render_limit=render_limit, rendered=rendered)
     result = _run_kind(feed, evidence, output, checkout, kind=preferred, **options)
     # Try the alternate format only when no candidate was rendered.
     # Never bypass a delivery lock, occupied slot or ambiguous publisher result.
@@ -269,10 +284,17 @@ def main():
     parser.add_argument("--media-checkout", required=True)
     parser.add_argument("--priority")
     parser.add_argument("--scripted-video", action="store_true")
+    parser.add_argument("--daily-state", help="Runner-local copy of non-sensitive production counts")
     args = parser.parse_args()
     try:
-        print(json.dumps(run_dual(args.feed, args.evidence, args.out, args.media_checkout,
-                             priority_path=args.priority, scripted=args.scripted_video)))
+        if args.daily_state:
+            from .daily_campaign import run_daily
+            result = run_daily(args.feed, args.evidence, args.out, args.media_checkout,
+                               state_path=args.daily_state, priority_path=args.priority)
+        else:
+            result = run_dual(args.feed, args.evidence, args.out, args.media_checkout,
+                              priority_path=args.priority, scripted=args.scripted_video)
+        print(json.dumps(result))
         return 0
     except Exception as exc:
         print(json.dumps({"status": "VERIFIED_MEDIA_BLOCKED", "error_type": type(exc).__name__}))
