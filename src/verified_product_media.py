@@ -88,7 +88,11 @@ def _receipt(brief, digest, content_key, now, target=TARGET):
                    " bei " + brief["merchant"][:55] +
                    ". Lieferkosten und Rückgabebedingungen beim Händler prüfen. Preise können sich ändern. "
                    "Produkt: https://pmerich-ui.github.io/Radar/?src=" + target + "&offer=" + offer_id + "#angebote")
+    rights = {}
+    if brief.get("image_source") == "authenticated_awin_datafeed":
+        rights = {"product_photo_sha256": brief["photo_sha256"], "image_rights_source": brief["image_source"], "image_rights_policy": brief["rights_policy_url"]}
     return {
+        **rights,
         "offer_id": offer_id, "sha256": digest, "channel_handle": target, "content_key": content_key,
         "approved_at": now.isoformat(), "caption": caption,
         "affiliate_ad": True, "rights_verified": True, "facts_verified": True,

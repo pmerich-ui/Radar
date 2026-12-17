@@ -12,6 +12,8 @@ on:
       - 'src/awin_clickref_attribution.py'
       - 'tests/test_awin_clickref_attribution.py'
       - 'src/merchant_evidence_builder.py'
+      - 'src/awin_image_rights.py'
+      - 'tests/test_awin_image_rights.py'
       - 'src/merchant_firstparty_ai_eyewear.py'
       - 'src/awin_curated_firstparty.py'
       - 'tests/test_awin_curated_firstparty.py'

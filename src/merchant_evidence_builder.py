@@ -2,7 +2,7 @@
 
 Only emits private runner-local evidence for products with matching live CHF price,
 in-stock flag, documented shipping destination CH, and exact Awin publisher link.
-Original typography uses no merchant image, so no third-party image rights inferred.
+Images are bound only from the authenticated Awin feed and joined active merchant.
 """
 from __future__ import annotations
 import argparse
@@ -60,7 +60,7 @@ def _affiliate_from_feed(row):
     return False
 
 
-def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
+def collect(feed, *, now=None, reader=read, limit=50, fallback=None, photo_root=None, members=None):
     """Use a bounded number of current merchant pages, never feed metadata alone."""
     if not 1 <= limit <= 100:
         raise ValueError("INVALID_LIMIT")
@@ -207,6 +207,17 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None):
                     "rights_evidence": "original_typography_no_third_party_assets",
                     "visual_mode": "original_typography", "swiss_delivery": True
                 }
+                if photo_root is not None and members:
+                    from .awin_image_rights import bind_photo
+                    from PIL import Image
+                    from http.client import HTTPException
+                    try:
+                        photo = bind_photo(row, photo_root, members)
+                        if photo:
+                            found[key].update(photo)
+                            diagnostics["awin_feed_photo_rights_verified"] += 1
+                    except (ValueError, OSError, TypeError, KeyError, SyntaxError, Image.DecompressionBombError, HTTPException):
+                        diagnostics["awin_feed_photo_unavailable"] += 1
                 counters["eligible"] += 1
             except (ValueError, OSError, KeyError, InvalidOperation, TypeError) as exc:
                 counters["blocked"] += 1
@@ -242,8 +253,10 @@ def main():
             os.getenv("FIRECRAWL_MEDIA_CHECKOUT", "media-worktree"),
             limit=daily_quota,
         )
-        counters, proofs = collect(args.feed, fallback=fallback, limit=100)
+        from .awin_image_rights import joined_ids
         output = Path(args.out)
+        counters, proofs = collect(args.feed, fallback=fallback, limit=100, photo_root=output.parent,
+                                   members=joined_ids(output.parent / "awin-merchants.json"))
         output.parent.mkdir(parents=True, exist_ok=True)
         # The complete content is private and only used within the current runner.
         output.write_text(json.dumps(proofs), encoding="utf-8")

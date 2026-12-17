@@ -856,3 +856,9 @@ Lokal bestanden 315 unittest-Tests. Alle 36 Szenen gerendert. Erster Clip 18 s, 
 - Hauptkanal zuerst; nach erfolgreichem Scheduling bevorzugt der nächste Lauf das gleiche Angebot für den Zweitkanal mit eigenem Storyboard, Layout, Caption und Clickref. Historische Awin-Codes bleiben s=erco227 und p=dy3. Link: https://pmerich-ui.github.io/Radar/?src=erco227 (Profilsetzung separat zu verifizieren).
 - Awin-Attribution nach tatsächlichen CHF-Transaktionen; getrennte Summen für offene und bestätigte Provisionen im verschlüsselten Ledger, Angebotssales-Priorität aus bestätigten Transaktionen. Keine Beträge im öffentlichen Log. Kein Verkauf oder Publishing-Test behauptet.
 - Lokale gezielte Abnahme: 54 unittest-Tests bestanden, einschliesslich unterschiedlicher Bild-Frames mit exaktem Produktfoto, Kanalwechsel, Hash-Sperre, Awin-Attribution und Verifier. Keine Live-Publikation oder Profiländerung durch diesen Test. CI und Produktionsnachweis separat.
+
+
+### 17.12.2026 – Belegter Awin-Bildimport
+- Awin bestätigt Nutzung der Produktbilder, die von aktiv verbundenen Händlern über Awin bereitgestellt werden: https://success.awin.com/s/article/Can-I-use-any-images-from-the-advertiser-s-website?language=en_US. Keine Händler-HTML-Bilder ohne gesonderte Rechte.
+- Authentifizierter Feed setzt interne Bildprovenienz; aktive Mitgliedschaft aus bestehender API, exakter Produkt-/Preis-/CH-Lieferbeleg erforderlich. Originaldatei privat geladen, TLS/IP geprüft, Dateigrösse begrenzt, Bild dekodiert und SHA256 protokolliert. Öffentliche Medienquittung enthält nur öffentlich zulässige Policy-URL, Herkunft und Hash. Kein Rohfeed, keine Geheimnisse veröffentlicht.
+- Lokal 34 gezielte Tests inkl. Bildrechte, Medienübergabe, Katalog, beide Kanäle; 13 bestehende Händlerbelegtests bestanden. Aktueller Katalog vor Änderung: 1 verifiziertes Angebot Even G2, ohne Bild. Kein neues tatsächlich produktives Medium/Verkauf behauptet; Live-Lauf separat prüfen.
