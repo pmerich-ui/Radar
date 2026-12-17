@@ -20,6 +20,11 @@ on:
       - 'src/v10_queue.py'
       - 'tests/test_v10_queue.py'
       - 'src/product_campaign.py'
+      - 'src/campaign_purchase.py'
+      - 'tests/test_campaign_purchase.py'
+      - 'tests/test_purchase_landing.js'
+      - 'docs/offers.js'
+      - 'requirements.txt'
       - 'src/verified_offer_catalog.py'
       - 'src/merchant_evidence_builder.py'
       - 'src/awin_image_rights.py'
@@ -98,6 +103,9 @@ jobs:
           python -m pip install -r requirements.txt
           python -m pytest -q tests/test_awin_sources.py tests/test_awin_sales_ledger.py tests/test_operating_repairs.py tests/test_continuity.py tests/test_swiss_discovery.py
           node --check docs/offers.js
+          node tests/test_purchase_landing.js
+          python -m unittest discover -s tests -p 'test_campaign_purchase.py' -v
+          python -m unittest discover -s tests -p 'test_daily_campaign.py' -v
           python -m unittest discover -s tests -p 'test_product_campaign.py' -v
           python -m unittest discover -s tests -p 'test_merchant_redirects.py' -v
           python -m unittest discover -s tests -p 'test_merchant_evidence_builder.py' -v
@@ -158,3 +166,4 @@ jobs:
           PY
       - name: Check Python syntax
         run: python -m compileall -q src/revenue_quality.py daily_report.py
+
