@@ -58,6 +58,10 @@ on:
       - 'tests/test_product_campaign.py'
       - 'tests/test_merchant_redirects.py'
       - 'src/merchant_campaign_runner.py'
+      - 'src/video_provider*.py'
+      - 'src/*_scene_worker.py'
+      - 'tests/test_video_provider*.py'
+      - 'video/remotion/**'
       - 'src/video_qa_agent.py'
       - 'tests/test_video_qa_audio.py'
       - 'daily_report.py'
@@ -109,6 +113,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_verified_product_media.py' -v
           python -m unittest discover -s tests -p 'test_tiktok_publication_urls.py' -v
           python -m unittest discover -s tests -p 'test_publication_evidence_store.py' -v
+      - name: Test provider failover, zero-cost checks and handoff
+        run: python -m unittest discover -s tests -p 'test_video_provider*.py' -v
       - name: Test persistent queue claims, leases and restore
         run: python -m unittest discover -s tests -p 'test_v10_queue.py' -v
       - name: Test Swiss promotion fallback without external calls
