@@ -27,6 +27,8 @@ on:
       - 'src/awin_enhanced_feed.py'
       - 'src/awin_ch_feed_aggregator.py'
       - 'src/verified_product_media.py'
+      - 'src/daily_campaign.py'
+      - 'tests/test_daily_campaign.py'
       - 'src/product_campaign.py'
       - 'src/video_provider_pool.py'
       - 'src/moviepy_scene_worker.py'
@@ -462,19 +464,41 @@ jobs:
             git commit -m 'Persist hashed merchant processing state'
             git push origin HEAD:dealradar-media
           fi
-      - name: Generate scripted affiliate videos or images and hand off one to the sole Buffer publisher
+      - name: Produce daily product-first images and scripted videos and hand off one
         continue-on-error: true
         run: |
           if [ -f "$RUNNER_TEMP/catalog-synced.flag" ]; then
             set -o pipefail
+            if [ -f media-worktree/state/daily-campaign.json ]; then
+              cp media-worktree/state/daily-campaign.json "$RUNNER_TEMP/daily-campaign.json"
+            fi
             python -m src.verified_product_media \
               --feed "$RUNNER_TEMP/awin-products.csv" \
               --evidence "$RUNNER_TEMP/verified-product-evidence.json" \
               --out "$RUNNER_TEMP/verified-campaigns" \
               --media-checkout media-worktree \
-              --priority "$RUNNER_TEMP/awin-merchant-priority.json" --scripted-video | tee "$RUNNER_TEMP/media-result.json"
+              --priority "$RUNNER_TEMP/awin-merchant-priority.json" --daily-state "$RUNNER_TEMP/daily-campaign.json" | tee "$RUNNER_TEMP/media-result.json"
           else
             echo VERIFIED_AFFILIATE_MEDIA_REQUIRES_PUBLIC_CATALOG
+          fi
+      - name: Persist non-sensitive daily render counts
+        continue-on-error: true
+        run: |
+          if [ -f "$RUNNER_TEMP/daily-campaign.json" ]; then
+            cd media-worktree
+            if [ -n "$(git status --porcelain)" ]; then
+              echo DAILY_MEDIA_STATE_CHECKOUT_NOT_CLEAN
+              exit 1
+            fi
+            mkdir -p state
+            cp "$RUNNER_TEMP/daily-campaign.json" state/daily-campaign.json
+            git config user.name 'dealradar-agent-bot'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add -- state/daily-campaign.json
+            if ! git diff --cached --quiet; then
+              git commit -m 'Record daily verified media render hashes'
+              git push origin HEAD:dealradar-media
+            fi
           fi
       - name: Stage one original shopping lesson only when no new affiliate creative is ready
         continue-on-error: true
@@ -509,3 +533,4 @@ jobs:
       - name: Record production evidence separately from CI
         if: ${{ !cancelled() }}
         run: python -m src.production_health
+
