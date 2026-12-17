@@ -144,9 +144,10 @@ jobs:
           if not os.environ.get('BUFFER_API_KEY','').strip():
               print('BUFFER_API_KEY_MISSING')
           else:
-              from src.buffer_worker import configure_destination
+              from src.buffer_worker import configure_destination, PRIMARY_TARGET, TARGET
               try:
-                  configure_destination()
+                  for handle in (PRIMARY_TARGET, TARGET):
+                      configure_destination(target=handle)
               except Exception as exc:
                   print('BUFFER_TARGET_AUTHORIZATION_FAILED:', type(exc).__name__)
                   raise SystemExit(1) from None
