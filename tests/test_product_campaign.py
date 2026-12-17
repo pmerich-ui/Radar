@@ -60,9 +60,12 @@ class CampaignTest(unittest.TestCase):
     def test_video(self):
         audio = self.root / "fixture.wav"
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "2", str(audio)], check=True)
-        self.brief.update(audio=audio.name, audio_sha256=sha(audio), audio_rights_evidence="fixture")
+        self.brief.update(audio=audio.name, audio_sha256=sha(audio), audio_rights_evidence="fixture", video_concept="purchase_check")
         r = self.run_brief()
         self.assertEqual(r["status"], "EXTERNAL_EVIDENCE_PENDING", r)
         self.assertFalse(r["publishable"])
+        self.assertEqual(sum(s["seconds"] for s in r["storyboard"]), 18)
+        self.assertEqual(r["storyboard"][0]["line"], "TEST FIXTURE")
+        self.assertIn("Produktlink", r["storyboard"][-1]["line"])
         self.assertNotIn("creative_85_plus", r.get("requires", []))
         self.assertIn("affiliate_tracking_review", r.get("requires", []))
