@@ -128,9 +128,9 @@ def purchase_script(brief, price):
         {"scene":"detail", "seconds":5, "headline":"01 / Preis einordnen",
          "line":"Passt der Preis zu deinem Budget?", "visual":"price_and_product"},
         {"scene":"offer", "seconds":5, "headline":"02 / Vor dem Kauf",
-         "line":"Lieferkosten und Rückgabe beim Händler prüfen.", "visual":"shopping_check"},
+         "line":"Lieferkosten und Rückgabe beim Händler prüfen.", "visual":"product_and_shopping_check"},
         {"scene":"cta", "seconds":4, "headline":"03 / Angebot ansehen",
-         "line":"Produktlink in der Beschreibung. Preis kann sich ändern.", "visual":"offer_and_link"},
+         "line":"Produktlink in der Beschreibung. Preis kann sich ändern.", "visual":"product_offer_and_link"},
     ]
 
 def image_ad(brief, photo, price, target, scene="offer", script=None):
@@ -196,21 +196,12 @@ def image_ad(brief, photo, price, target, scene="offer", script=None):
             draw.rounded_rectangle((x,245,x+196,254),radius=4,fill=accent if i<=idx else light)
         draw.text((80,285),entry["headline"],font=_fit(draw,entry["headline"],bold,840,68),fill=accent)
         title_at(390,180,60)
-        if photo is not None and scene in ("hook","detail"):
-            asset_at(590,1080)
-        else:
-            draw.rounded_rectangle((80,600,920,1070),radius=36,fill=dark,outline=accent,width=3)
-            if scene=="offer":
-                for i,word in enumerate(("Lieferkosten","Rückgabebedingungen","Gesamtpreis")):
-                    yy=650+i*115
-                    draw.rounded_rectangle((125,yy,178,yy+53),radius=8,outline=accent,width=4)
-                    draw.text((210,yy),word,font=_fit(draw,word,bold,650,52),fill="white")
-            else:
-                draw.text((125,660),"GEPRÜFTER PREIS",font=bold(36),fill=accent)
-                draw.text((125,751),price_text,font=_fit(draw,price_text,bold,750,138),fill="white")
-                draw.text((125,940),brief["merchant"],font=_fit(draw,brief["merchant"],regular,750,42),fill=accent)
-        if photo is not None and scene in ("hook","detail"):
-            price_at(1110,105)
+        # Every product-ad scene shows the exact rights-bound product asset.
+        # Do not obscure or replace the product with a price/checklist panel.
+        if photo is None:
+            raise ValueError("PRODUCT_PHOTO_REQUIRED_FOR_VIDEO")
+        asset_at(590,1080)
+        price_at(1110,105)
         line_font=bold(46)
         lines=_wrap(draw,entry["line"],line_font,820)
         if len(lines)>3:
@@ -257,7 +248,7 @@ def produce(manifest, output):
     photo, audio, price = validate(brief, manifest.parent)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha256(json.dumps({"renderer_version": 18, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
+    key = hashlib.sha256(json.dumps({"renderer_version": 19, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
     png, mp4 = output / f"{key}.png", output / f"{key}.mp4"
     report = output / f"{key}.json"
     if report.exists():
@@ -271,7 +262,12 @@ def produce(manifest, output):
                   "status": "IMAGE_EVIDENCE_PENDING", "video_status": "AUDIO_EVIDENCE_MISSING", "publishable": False}
         report.write_text(json.dumps(result, indent=2), encoding="utf-8")
         return result
-    script = purchase_script(brief, price) if brief.get("video_concept") == "purchase_check" else None
+    if photo is None:
+        result = {"id": key, "image": png.name, "image_sha256": _digest(png), "video": None,
+                  "status": "IMAGE_EVIDENCE_PENDING", "video_status": "PRODUCT_PHOTO_REQUIRED_FOR_VIDEO", "publishable": False}
+        report.write_text(json.dumps(result, indent=2), encoding="utf-8")
+        return result
+    script = purchase_script(brief, price) if brief.get("video_concept") in ("purchase_check", "product_showcase") else None
     durations = tuple(s["seconds"] for s in script) if script else (3,4,5,3)
     # Four independently composed scenes; no invented product angles.
     import tempfile
@@ -310,7 +306,7 @@ def produce(manifest, output):
                         lambda: subprocess.run(args,check=True,timeout=180))
     qa = inspect(mp4)
     result = {"id": key, "image": png.name, "video": mp4.name, "image_sha256": _digest(png),
-              "video_sha256": _digest(mp4), "technical_qa": qa, "video_provider": routing["provider"], "storyboard": script, "provider_attempts": routing["attempts"], "provider_checks": routing["checks"],
+              "video_sha256": _digest(mp4), "product_photo_sha256": _digest(photo), "product_photo_scenes": len(frames), "technical_qa": qa, "video_provider": routing["provider"], "storyboard": script, "provider_attempts": routing["attempts"], "provider_checks": routing["checks"],
               "status": "EXTERNAL_EVIDENCE_PENDING" if qa["status"] == "TECHNICAL_PASS" else "BLOCKED",
               "publishable": False, "requires": ["external_price_recheck", "independent_rights_review",
               "affiliate_tracking_review", "platform_publication_capability"]}

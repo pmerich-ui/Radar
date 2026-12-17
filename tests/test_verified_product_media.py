@@ -44,6 +44,15 @@ class VerifiedMediaTests(unittest.TestCase):
         }
         self.write()
 
+    def with_photo(self):
+        from PIL import Image
+        photo = self.root / "synthetic-test-fixture.png"
+        Image.new("RGB", (600, 600), "red").save(photo)
+        self.proof.update(visual_mode="merchant_photo", photo=photo.name,
+                          photo_sha256=hashlib.sha256(photo.read_bytes()).hexdigest(),
+                          rights_evidence="test-only photo rights fixture")
+        self.write()
+
     def write(self):
         with self.feed.open("w", newline="", encoding="utf-8") as stream:
             writer = csv.DictWriter(stream, fieldnames=list(self.row))
@@ -104,6 +113,7 @@ class VerifiedMediaTests(unittest.TestCase):
         self.assertEqual(result["status"], "ALL_MEDIA_ALREADY_CLAIMED")
 
     def test_video_slot_uses_original_audio_and_technical_qa(self):
+        self.with_photo()
         checked = NOW.replace(hour=12)
         seen = []
         def music(audio, seconds, seed):
@@ -115,7 +125,7 @@ class VerifiedMediaTests(unittest.TestCase):
             video = Path(output) / "video.mp4"
             video.write_bytes(b"video fixture")
             return {"video": "video.mp4", "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
-                    "technical_qa": {"status": "TECHNICAL_PASS"}}
+                    "technical_qa": {"status": "TECHNICAL_PASS"}, "product_photo_scenes": 4, "product_photo_sha256": self.proof["photo_sha256"]}
         def stage_video(path, receipt, checkout):
             seen.append(json.loads(Path(receipt).read_text()))
             self.assertEqual(Path(path).suffix, ".mp4")
@@ -129,6 +139,7 @@ class VerifiedMediaTests(unittest.TestCase):
         self.assertEqual(len(seen[0]["content_key"]), 64)
 
     def test_video_qa_failure_does_not_publish(self):
+        self.with_photo()
         checked = NOW.replace(hour=12)
         def fake_music(audio, seconds, seed):
             Path(audio).write_bytes(b"music")
@@ -153,6 +164,7 @@ class VerifiedMediaTests(unittest.TestCase):
         self.assertEqual([r["search_price"] for r in sorted(rows, key=sales_price_rank)], ["19", "49", "99", "699"])
 
     def test_video_render_exception_does_not_block_verified_image(self):
+        self.with_photo()
         with patch("src.producer.music", side_effect=OSError("fixture render failed")), \
              patch("src.verified_product_media.produce", side_effect=self.fake_produce):
             result = run(self.feed, self.proofs, self.output, self.checkout,
@@ -161,6 +173,7 @@ class VerifiedMediaTests(unittest.TestCase):
         self.assertEqual(result["render_failures"], 1)
 
     def test_locked_video_format_falls_back_to_image(self):
+        self.with_photo()
         from src.verified_product_media import _key
         lock = self.checkout / "content-locks" / (_key(self.proof, "video") + ".json")
         lock.parent.mkdir()
@@ -172,6 +185,7 @@ class VerifiedMediaTests(unittest.TestCase):
         self.assertEqual(result["videos_staged"], 0)
 
     def test_scripted_purchase_check_is_distinct_and_deduplicated(self):
+        self.with_photo()
         from src.verified_product_media import _key
         locks = self.checkout / "content-locks"
         locks.mkdir()
@@ -181,11 +195,11 @@ class VerifiedMediaTests(unittest.TestCase):
             brief = json.loads(Path(manifest).read_text())
             if brief.get("video_concept") is None:
                 return {}
-            self.assertEqual(brief["video_concept"], "purchase_check")
+            self.assertEqual(brief["video_concept"], "product_showcase")
             video = Path(output) / "scripted.mp4"
             video.write_bytes(b"distinct scripted video fixture")
             return {"video": video.name, "video_sha256": hashlib.sha256(video.read_bytes()).hexdigest(),
-                    "technical_qa": {"status": "TECHNICAL_PASS"}}
+                    "technical_qa": {"status": "TECHNICAL_PASS"}, "product_photo_scenes": 4, "product_photo_sha256": self.proof["photo_sha256"]}
         def stage_video(path, receipt, checkout):
             data = json.loads(Path(receipt).read_text())
             seen.append(data)
@@ -203,3 +217,12 @@ class VerifiedMediaTests(unittest.TestCase):
                          scripted=True, stage_media=stage_video)
             self.assertEqual(second["videos_staged"], 0)
             self.assertEqual(len(seen), 1)
+
+    def test_typography_product_never_stages_video(self):
+        with patch("src.producer.music") as music, \
+             patch("src.verified_product_media.produce", side_effect=self.fake_produce):
+            result = run(self.feed, self.proofs, self.output, self.checkout,
+                         now=NOW, scripted=True, stage_media=lambda *args: "STAGED")
+        music.assert_not_called()
+        self.assertEqual(result["videos_staged"], 0)
+        self.assertEqual(result["images_staged"], 1)

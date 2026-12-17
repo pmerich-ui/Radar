@@ -72,7 +72,7 @@ def _receipt(brief, digest, content_key, now):
                format(float(brief["price"]), ".2f") +
                ". Geprüftes Angebot auf DealRadar Schweiz. Preise können sich ändern. "
                "Angebot: https://pmerich-ui.github.io/Radar/?src=dy3ko4nveu0o&offer=" + offer_id + "#angebote")
-    if brief.get("video_concept") == "purchase_check":
+    if brief.get("video_concept") in ("purchase_check", "product_showcase"):
         caption = ("Werbung | Affiliate-Link · Kaufcheck: " + brief["title"][:130] +
                    " · CHF " + format(float(brief["price"]), ".2f") +
                    " bei " + brief["merchant"][:55] +
@@ -113,9 +113,14 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
             if not isinstance(proof, dict):
                 continue
             brief = dict(proof, title=row["product_name"], merchant=row["merchant_name"], currency="CHF")
-            key_kind = "video_purchase_check" if kind == "video" and scripted else kind
-            if key_kind == "video_purchase_check":
-                brief["video_concept"] = "purchase_check"
+            if kind == "video" and (brief.get("visual_mode") == "original_typography"
+                                    or not brief.get("photo") or not brief.get("photo_sha256")):
+                # The offer remains valid for the catalog/images. Move on to the
+                # next product rather than advertising a product nobody can see.
+                continue
+            key_kind = "video_product_showcase" if kind == "video" and scripted else kind
+            if key_kind == "video_product_showcase":
+                brief["video_concept"] = "product_showcase"
             content_key = _key(brief, key_kind)
             # Preserve locks written before prices were normalised.
             price = format(float(brief["price"]), ".2f")
@@ -153,7 +158,9 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
             digest = result.get("video_sha256" if kind == "video" else "image_sha256")
             if not media_name or not digest:
                 continue
-            if kind == "video" and result.get("technical_qa", {}).get("status") != "TECHNICAL_PASS":
+            if kind == "video" and (result.get("technical_qa", {}).get("status") != "TECHNICAL_PASS"
+                                    or result.get("product_photo_scenes") != 4
+                                    or result.get("product_photo_sha256") != brief.get("photo_sha256")):
                 continue
             candidates.append((root / media_name, brief, digest, content_key))
             # A video render is expensive. At most three new candidate videos
