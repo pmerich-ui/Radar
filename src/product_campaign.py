@@ -134,49 +134,63 @@ def image_ad(brief, photo, price, target, scene="offer"):
     base = "/usr/share/fonts/truetype/dejavu/DejaVuSans"
     bold = lambda size: ImageFont.truetype(base + "-Bold.ttf", size)
     regular = lambda size: ImageFont.truetype(base + ".ttf", size)
-    draw.text((80,100), "DEALRADAR / SCHWEIZ", font=bold(36), fill=accent)
-    draw.line((80,165,920,165), fill=accent, width=2)
-    heading = {"hook":"IM ANGEBOTS-CHECK", "detail":"PRODUKT IM FOKUS", "offer":"AKTUELLER PREIS", "cta":"ANGEBOT ENTDECKEN"}[scene]
-    draw.text((80,205), heading, font=bold(48), fill="white")
-    if photo is not None:
-        with Image.open(photo) as original:
-            original = ImageOps.exif_transpose(original).convert("RGBA")
-            if min(original.size) < 400:
-                raise ValueError("PRODUCT_PHOTO_TOO_SMALL")
-            # Only trim existing transparency; never guess an opaque product mask.
-            alpha = original.getchannel("A")
-            if alpha.getextrema()[0] == 0 and alpha.getbbox():
-                original = original.crop(alpha.getbbox())
-            product = ImageOps.contain(original, (850, 790) if scene != "detail" else (900,850), Image.Resampling.LANCZOS)
-            px = (1080-product.width)//2
-            py = 300+(850-product.height)//2
-            shadow = Image.new("RGBA",canvas.size)
-            sd = ImageDraw.Draw(shadow)
-            sd.rounded_rectangle((px+8,py+22,px+product.width+8,py+product.height+22),radius=35,fill=(0,0,0,100))
-            shadow = shadow.filter(ImageFilter.GaussianBlur(28))
-            canvas.paste(shadow,(0,0),shadow)
-            canvas.paste(product,(px,py),product)
-    else:
-        draw.rounded_rectangle((80,340,940,1120),radius=50,outline=accent,width=3)
-        draw.text((130,480),"SHOPPING",font=bold(94),fill="white")
-        draw.text((130,610),"CHECK",font=bold(135),fill=accent)
-        draw.text((130,880),"Schweizer Angebot",font=regular(48),fill="white")
-    draw = ImageDraw.Draw(canvas)
-    for size in range(60, 30, -2):
-        f = bold(size)
-        lines = _wrap(draw, brief["title"], f, 850)
-        if len(lines)*(size+12) <= 220:
-            break
-    else:
-        raise ValueError("PRODUCT_TITLE_OVERFLOW")
-    for i,line in enumerate(lines):
-        draw.text((80,1160+i*(size+12)),line,font=f,fill="white")
+    # TikTok-safe typography: no key text in the lower or right controls.
+    draw.text((80,150), "DEALRADAR SCHWEIZ", font=bold(32), fill=accent)
+    draw.text((80,195), "Werbung | Affiliate-Link", font=regular(30), fill="white")
     price_text = f"CHF {price:.2f}"
-    draw.text((80,1400),price_text,font=_fit(draw,price_text,bold,850,110),fill=accent)
-    draw.rounded_rectangle((80,1540,930,1650),radius=28,fill=accent)
-    cta = "Angebot auf DealRadar ansehen"
-    draw.text((105,1570),cta,font=_fit(draw,cta,bold,800,43),fill=dark)
-    draw.text((80,1690),"Werbung | Affiliate-Link",font=regular(34),fill="white")
+    def title_at(y, max_height, max_size=64):
+        for size in range(max_size, 31, -2):
+            f = bold(size)
+            lines = _wrap(draw, brief["title"], f, 820)
+            if len(lines)*(size+9) <= max_height:
+                for i,line in enumerate(lines):
+                    draw.text((80,y+i*(size+9)),line,font=f,fill="white")
+                return
+        raise ValueError("PRODUCT_TITLE_OVERFLOW")
+    def asset_at(top,bottom):
+        if photo is None:
+            draw.rounded_rectangle((80,top,920,bottom),radius=40,outline=accent,width=3)
+            label="ANGEBOT IN CHF"
+            f=_fit(draw,label,bold,750,80)
+            draw.text((120,(top+bottom)//2-50),label,font=f,fill=accent)
+            return
+        with Image.open(photo) as original:
+            original=ImageOps.exif_transpose(original).convert("RGBA")
+            if min(original.size)<400:
+                raise ValueError("PRODUCT_PHOTO_TOO_SMALL")
+            alpha=original.getchannel("A")
+            if alpha.getextrema()[0]==0 and alpha.getbbox():
+                original=original.crop(alpha.getbbox())
+            product=ImageOps.contain(original,(840,bottom-top),Image.Resampling.LANCZOS)
+            px=80+(840-product.width)//2
+            py=top+(bottom-top-product.height)//2
+            canvas.paste(product,(px,py),product)
+    def price_at(y,size=130):
+        draw.text((80,y),price_text,font=_fit(draw,price_text,bold,820,size),fill=accent)
+    def cta(y):
+        draw.rounded_rectangle((80,y,920,y+116),radius=28,fill=accent)
+        text="Auf DealRadar ansehen"
+        draw.text((110,y+30),text,font=_fit(draw,text,bold,780,48),fill=dark)
+    if scene=="hook":
+        title_at(270,255,76)
+        asset_at(570,1220)
+        price_at(1260,138)
+    elif scene=="detail":
+        asset_at(280,1130)
+        title_at(1170,208,62)
+        price_at(1390,85)
+    elif scene=="offer":
+        price_at(260,152)
+        title_at(450,208,60)
+        asset_at(700,1260)
+        cta(1330)
+    elif scene=="cta":
+        title_at(270,208,62)
+        asset_at(530,1110)
+        price_at(1150,124)
+        cta(1340)
+    else:
+        raise ValueError("UNKNOWN_SCENE")
     canvas.save(target)
     with Image.open(target) as rendered:
         rendered.verify()
@@ -239,7 +253,7 @@ def produce(manifest, output):
         if voice:
             filters.append("[4:a]volume=0.16[music];[5:a]highpass=f=80,acompressor=threshold=0.125:ratio=3,apad[voice];[music][voice]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.85[aout]")
             audio_map = "[aout]"
-        args += ["-filter_complex_threads","1","-filter_complex",";".join(filters),"-map","[out]","-map",audio_map,"-t","15","-c:v","libx264","-preset","fast","-pix_fmt","yuv420p","-c:a","aac","-movflags","+faststart","-threads","2",str(mp4)]
+        args += ["-filter_complex_threads","1","-filter_complex",";".join(filters),"-map","[out]","-map",audio_map,"-t","15","-c:v","libx264","-preset","fast","-crf","19","-pix_fmt","yuv420p","-c:a","aac","-movflags","+faststart","-threads","2",str(mp4)]
         subprocess.run(args,check=True,timeout=180)
     qa = inspect(mp4)
     result = {"id": key, "image": png.name, "video": mp4.name, "image_sha256": _digest(png),
