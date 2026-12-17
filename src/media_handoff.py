@@ -107,6 +107,12 @@ def stage(video, receipt, checkout, qa=inspect, git_call=git):
             if not renewal and (previous_at.tzinfo is None or datetime.now(timezone.utc) - previous_at <= timedelta(hours=24)):
                 raise ValueError("READY_SLOT_OCCUPIED")
     public = {k:evidence[k] for k in ("sha256","channel_handle","approved_at","caption","affiliate_ad",*FLAGS,*AFFILIATE_FLAGS,"content_key","offer_id","price_chf","expires_at","link_sha256") if k in evidence}
+    if evidence.get("image_rights_source") == "authenticated_awin_datafeed":
+        from .awin_image_rights import POLICY
+        photo_hash = evidence.get("product_photo_sha256")
+        if not isinstance(photo_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", photo_hash) or evidence.get("image_rights_policy") != POLICY:
+            raise ValueError("INVALID_AWIN_IMAGE_RIGHTS_PROOF")
+        public.update(image_rights_source="authenticated_awin_datafeed", image_rights_policy=POLICY, product_photo_sha256=photo_hash)
     ready.mkdir(exist_ok=True)
     for name in (*slot_names, "receipt.json"):
         if (ready / name).is_symlink():
