@@ -82,7 +82,7 @@ PALETTES = [
 
 
 def _template(brief):
-    return int(hashlib.sha256((brief["title"] + "|" + brief["merchant"]).encode()).hexdigest()[:8], 16) % 30
+    return int(hashlib.sha256((brief["title"] + "|" + brief["merchant"] + ("|" + brief["campaign_channel"] if brief.get("campaign_channel") else "")).encode()).hexdigest()[:8], 16) % 30
 
 
 def _fit(draw, text, font, width, max_size, min_size=24):
@@ -122,6 +122,13 @@ def purchase_script(brief, price):
     """Original German buying-check storyboard, grounded only in verified inputs.
     No discount, functionality or delivery promise is inferred.
     """
+    if brief.get("video_concept") == "product_showcase_main":
+        return [
+            {"scene":"hook", "seconds":3, "headline":"Das Produkt im Fokus", "line":brief["title"], "visual":"product_and_price"},
+            {"scene":"detail", "seconds":5, "headline":"Genau hinschauen", "line":"Schau dir das Originalprodukt an.", "visual":"product_detail"},
+            {"scene":"offer", "seconds":4, "headline":"Preis beim Händler", "line":brief["merchant"], "visual":"product_and_offer"},
+            {"scene":"cta", "seconds":6, "headline":"Zum Produkt", "line":"DealRadar Schweiz · Produktlink in der Beschreibung.", "visual":"product_and_link"},
+        ]
     return [
         {"scene":"hook", "seconds":4, "headline":"Lohnt sich der Kauf?",
          "line":brief["title"], "visual":"product_and_price"},
@@ -200,8 +207,12 @@ def image_ad(brief, photo, price, target, scene="offer", script=None):
         # Do not obscure or replace the product with a price/checklist panel.
         if photo is None:
             raise ValueError("PRODUCT_PHOTO_REQUIRED_FOR_VIDEO")
-        asset_at(590,1080)
-        price_at(1110,105)
+        if brief.get("video_concept") == "product_showcase_main":
+            asset_at(570,1100)
+            price_at(1125,96)
+        else:
+            asset_at(590,1080)
+            price_at(1110,105)
         line_font=bold(46)
         lines=_wrap(draw,entry["line"],line_font,820)
         if len(lines)>3:
@@ -267,7 +278,7 @@ def produce(manifest, output):
                   "status": "IMAGE_EVIDENCE_PENDING", "video_status": "PRODUCT_PHOTO_REQUIRED_FOR_VIDEO", "publishable": False}
         report.write_text(json.dumps(result, indent=2), encoding="utf-8")
         return result
-    script = purchase_script(brief, price) if brief.get("video_concept") in ("purchase_check", "product_showcase") else None
+    script = purchase_script(brief, price) if brief.get("video_concept") in ("purchase_check", "product_showcase", "product_showcase_main") else None
     durations = tuple(s["seconds"] for s in script) if script else (3,4,5,3)
     # Four independently composed scenes; no invented product angles.
     import tempfile
