@@ -7,7 +7,8 @@ import unittest
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from PIL import Image
-from src.product_campaign import produce
+from src.product_campaign import produce, image_ad, purchase_script
+from decimal import Decimal
 
 
 def sha(path):
@@ -65,7 +66,28 @@ class CampaignTest(unittest.TestCase):
         self.assertEqual(r["status"], "EXTERNAL_EVIDENCE_PENDING", r)
         self.assertFalse(r["publishable"])
         self.assertEqual(sum(s["seconds"] for s in r["storyboard"]), 18)
+        self.assertEqual(r["product_photo_scenes"], 4)
+        self.assertEqual(r["product_photo_sha256"], sha(self.photo))
         self.assertEqual(r["storyboard"][0]["line"], "TEST FIXTURE")
         self.assertIn("Produktlink", r["storyboard"][-1]["line"])
         self.assertNotIn("creative_85_plus", r.get("requires", []))
         self.assertIn("affiliate_tracking_review", r.get("requires", []))
+
+    def test_each_scripted_scene_contains_exact_photo(self):
+        script = purchase_script(self.brief, Decimal("19.90"))
+        for entry in script:
+            target = self.root / (entry["scene"] + ".png")
+            image_ad(self.brief, self.photo, Decimal("19.90"), target, entry["scene"], script)
+            with Image.open(target) as img:
+                self.assertEqual(img.getpixel((500, 820)), (170, 238, 204), entry["scene"])
+
+    def test_no_photo_never_creates_video(self):
+        self.brief.pop("photo")
+        self.brief.pop("photo_sha256")
+        self.brief.update(visual_mode="original_typography", rights_evidence="original_typography_no_third_party_assets")
+        audio = self.root / "fixture.wav"
+        audio.write_bytes(b"test-only audio")
+        self.brief.update(audio=audio.name, audio_sha256=sha(audio), audio_rights_evidence="fixture")
+        result = self.run_brief()
+        self.assertIsNone(result["video"])
+        self.assertEqual(result["video_status"], "PRODUCT_PHOTO_REQUIRED_FOR_VIDEO")
