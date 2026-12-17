@@ -22,6 +22,8 @@ on:
       - 'src/product_campaign.py'
       - 'src/verified_offer_catalog.py'
       - 'src/merchant_evidence_builder.py'
+      - 'src/awin_image_rights.py'
+      - 'tests/test_awin_image_rights.py'
       - 'src/production_acceptance.py'
       - 'src/awin_clickref_attribution.py'
       - 'tests/test_awin_clickref_attribution.py'
@@ -99,6 +101,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_product_campaign.py' -v
           python -m unittest discover -s tests -p 'test_merchant_redirects.py' -v
           python -m unittest discover -s tests -p 'test_merchant_evidence_builder.py' -v
+          python -m unittest discover -s tests -p 'test_awin_image_rights.py' -v
           python -m unittest discover -s tests -p 'test_merchant_product_strict.py' -v
           python -m unittest discover -s tests -p 'test_merchant_schema_variants.py' -v
           python -m unittest discover -s tests -p 'test_merchant_microdata.py' -v
