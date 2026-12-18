@@ -1,7 +1,7 @@
 {
   "audit_window": 83220,
   "last_schedule": "2026-12-18T00:49:38.588227+00:00",
-  "without_new_schedule": 4,
+  "without_new_schedule": 5,
   "history": [
     {
       "at": "2026-12-16T12:06:48.238625+00:00",
@@ -324,6 +324,18 @@
       "videos": 0,
       "catalog_sync": true,
       "gap": true
+    },
+    {
+      "at": "2026-12-18T02:46:46.437666+00:00",
+      "run": "50211493795",
+      "scheduled": false,
+      "event": "workflow_run",
+      "guide": "GUIDE_LIMIT_OR_EXHAUSTED",
+      "delivery": "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY",
+      "images": 0,
+      "videos": 0,
+      "catalog_sync": true,
+      "gap": false
     }
   ]
 }
