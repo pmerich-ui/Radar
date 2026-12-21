@@ -1,20 +1,8 @@
 {
-  "audit_window": 83234,
+  "audit_window": 83235,
   "last_schedule": "2026-12-21T09:02:00.939866+00:00",
-  "without_new_schedule": 7,
+  "without_new_schedule": 0,
   "history": [
-    {
-      "at": "2026-12-17T02:31:36.599973+00:00",
-      "run": "49959539276",
-      "scheduled": true,
-      "event": "schedule",
-      "guide": "GUIDE_LIMIT_OR_EXHAUSTED",
-      "delivery": "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY",
-      "images": 0,
-      "videos": 0,
-      "catalog_sync": true,
-      "gap": false
-    },
     {
       "at": "2026-12-17T07:08:18.645491+00:00",
       "run": "49997410994",
@@ -578,6 +566,18 @@
       "videos": 0,
       "catalog_sync": true,
       "gap": true
+    },
+    {
+      "at": "2026-12-21T18:01:15.798127+00:00",
+      "run": "50863184187",
+      "scheduled": false,
+      "event": "workflow_run",
+      "guide": "STAGED",
+      "delivery": "SCHEDULED",
+      "images": 0,
+      "videos": 1,
+      "catalog_sync": true,
+      "gap": false
     }
   ]
 }
