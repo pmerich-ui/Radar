@@ -50,7 +50,10 @@ def all_payments(path, token, reader=read):
         rows=page["results"]
         if expected is None:
             expected=total
-        if total!=expected or page["offset"]!=offset or not isinstance(rows,list):
+        if (type(total) is not int or total < 0 or total != expected
+                or type(page["offset"]) is not int or page["offset"] != offset
+                or not isinstance(rows, list) or len(rows) > 100
+                or len(records) + len(rows) > expected):
             raise ValueError("PAYMENT_HISTORY_CHANGED")
         for row in rows:
             ident=row["paymentId"]
@@ -72,6 +75,18 @@ def all_payments(path, token, reader=read):
         offset+=len(rows)
         time.sleep(.3)
     raise ValueError("PAYMENT_OFFSET_LIMIT")
+
+def payment_history_status(data):
+    """Only disclose a completeness marker, never amounts, currency, or payment IDs."""
+    if (data.get("complete_history") is not True
+            or type(data.get("count")) is not int or data["count"] < 0
+            or not isinstance(data.get("paid_by_awin"), dict)):
+        raise ValueError("PAYMENT_HISTORY_UNVERIFIED")
+    if data["count"] == 0:
+        if data["paid_by_awin"]:
+            raise ValueError("INCONSISTENT_EMPTY_HISTORY")
+        return "AWIN_PAYMENT_HISTORY_EMPTY_VERIFIED"
+    return "AWIN_PAYMENT_HISTORY_VERIFIED_PRIVATE"
 
 def main():
     token=os.environ["AWIN_API_TOKEN"]
@@ -100,6 +115,7 @@ def main():
                 # Preserve provider payment records privately, without assuming
                 # processing date equals bank settlement or mixing currencies.
                 report[name]=data
+                print(payment_history_status(data))
             print("AWIN_"+name.upper()+"_READ_OK")
         except Exception as exc:
             report[name]={"status":"UNVERIFIED","error_type":type(exc).__name__}
@@ -108,7 +124,7 @@ def main():
     path=os.environ["AWIN_REPORT_PATH"]
     with open(path,"w",encoding="utf-8") as f:
         json.dump(report,f,default=str)
-    return int(any(report[k].get("status")=="UNVERIFIED" for k in ("performance","transactions")))
+    return int(failed)
 
 if __name__=="__main__":
     raise SystemExit(main())
