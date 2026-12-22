@@ -88,6 +88,29 @@ def payment_history_status(data):
         return "AWIN_PAYMENT_HISTORY_EMPTY_VERIFIED"
     return "AWIN_PAYMENT_HISTORY_VERIFIED_PRIVATE"
 
+def conversion_actions(report):
+    """Use actual available 7-day results, keep click and sale scopes separate.
+    Diagnostics supplement (never gate) the already active ranked production.
+    """
+    actions = []
+    perf = report.get("performance") or {}
+    transactions = report.get("transactions")
+    if type(perf.get("clicks")) is int and perf["clicks"] == 0:
+        actions.append("PRIORITIZE_PRODUCT_FIRST_AND_CLICKABLE_PURCHASE_PATH")
+    elif type(perf.get("clicks")) is int and perf["clicks"] > 0:
+        actions.append("MONITOR_AWIN_CH_TRAFFIC")
+    else:
+        actions.append("CLICK_DATA_UNVERIFIED")
+    if isinstance(transactions, dict) and "status" not in transactions:
+        sales = sum(bucket["sales"] for currency in transactions.values() for bucket in currency.values())
+        if sales == 0:
+            actions.append("EXPLORE_NEW_AFFORDABLE_PRODUCTS_AND_HOOKS")
+        else:
+            actions.append("USE_APPROVED_CHF_SALES_LEDGER_RANKING")
+    else:
+        actions.append("TRANSACTION_DATA_UNVERIFIED")
+    return actions
+
 def main():
     token=os.environ["AWIN_API_TOKEN"]
     publisher=os.getenv("AWIN_PUBLISHER_ID") or "3142204"
@@ -121,6 +144,8 @@ def main():
             report[name]={"status":"UNVERIFIED","error_type":type(exc).__name__}
             print("AWIN_"+name.upper()+"_READ_FAILED",type(exc).__name__,getattr(exc,"code",""))
             failed=True
+    report["conversion_actions"]=conversion_actions(report)
+    print("AWIN_CONVERSION_ACTIONS="+",".join(report["conversion_actions"]))
     path=os.environ["AWIN_REPORT_PATH"]
     with open(path,"w",encoding="utf-8") as f:
         json.dump(report,f,default=str)

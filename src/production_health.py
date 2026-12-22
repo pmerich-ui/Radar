@@ -25,6 +25,13 @@ def record(root, now):
         file = temp / name
         return json.loads(file.read_text()) if file.is_file() else {}
     media, delivery = read("media-result.json"), read("delivery-result.json")
+    # Optional analytics is never an integrity prerequisite for production.
+    try:
+        feedback = read("conversion-feedback.json")
+        if feedback.get("date"):
+            state["conversion_feedback"] = feedback
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
     event = os.environ.get("GITHUB_EVENT_NAME")
     scheduled = event == "schedule"
     automatic = scheduled or event == "workflow_run"

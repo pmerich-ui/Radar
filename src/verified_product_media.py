@@ -30,8 +30,9 @@ def rank_proven_rows(rows, priority_path=None):
         if not isinstance(data, list) or len(data) > 5000:
             raise ValueError("INVALID_PRIORITY")
         ranking = {}
+        commission_order = {}
         offer_ranking = {}
-        for record in data:
+        for index, record in enumerate(data):
             if not isinstance(record, dict):
                 raise ValueError("INVALID_PRIORITY")
             merchant = str(record.get("advertiser_id", ""))
@@ -39,13 +40,15 @@ def rank_proven_rows(rows, priority_path=None):
             if not merchant.isdigit() or type(sales) is not int or not 0 <= sales <= 10_000_000:
                 raise ValueError("INVALID_PRIORITY")
             ranking[merchant] = sales
+            if sales > 0:
+                commission_order[merchant] = index
             for offer, count in record.get("offer_priority", {}).items():
                 if not re.fullmatch(r"[0-9a-f]{24}", offer) or type(count) is not int or not 0 <= count <= 10_000_000:
                     raise ValueError("INVALID_OFFER_PRIORITY")
                 offer_ranking[offer] = count
         def score(row):
             offer = hashlib.sha256((str(row.get("merchant_id", "")) + ":" + str(row.get("aw_product_id", ""))).encode()).hexdigest()[:24]
-            return (-offer_ranking.get(offer, 0), -ranking.get(str(row.get("merchant_id", "")), 0))
+            return (-offer_ranking.get(offer, 0), -ranking.get(str(row.get("merchant_id", "")), 0), commission_order.get(str(row.get("merchant_id", "")), 5000))
         return sorted(rows, key=score)
     except (OSError, ValueError, TypeError, AttributeError):
         # A broken private ranking must never block already proven product facts.
@@ -57,7 +60,7 @@ def sales_price_rank(row):
         price = float(row.get("search_price", ""))
     except (ValueError, TypeError):
         return 4
-    return 0 if 10 <= price <= 25 else 1 if 25 < price <= 50 else 2 if 50 < price <= 150 else 3
+    return 0 if 0 < price <= 25 else 1 if 25 < price <= 50 else 2 if 50 < price <= 150 else 3
 
 
 def seasonal_rank(row, now):
@@ -90,7 +93,7 @@ def _receipt(brief, digest, content_key, now, target=TARGET):
                    "Produkt: https://pmerich-ui.github.io/Radar/?src=" + target + "&offer=" + offer_id + "#angebote")
     if brief.get("image_purchase_url"):
         caption = ("Werbung | Affiliate-Link · " + brief["image_purchase_url"] +
-                   " · " + brief["title"][:100] + " · CHF " + format(float(brief["price"]), ".2f") +
+                   (" · Kaufcheck: " if brief.get("conversion_variant") else " · ") + brief["title"][:100] + " · CHF " + format(float(brief["price"]), ".2f") +
                    ". Preis kann sich ändern. Produktcode " + offer_id[:8].upper())
     rights = {}
     if brief.get("image_source") == "authenticated_awin_datafeed":
@@ -120,12 +123,14 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
     root.mkdir(parents=True, exist_ok=True)
     candidates, seen = [], set()
     render_failures = attempts = 0
-    from .sales_first import previously_staged, legacy_staged
+    from .sales_first import previously_staged, legacy_staged, category_rank
+    from .conversion_optimizer import feedback, retry_variant
+    hints = feedback(checkout, now)
     used_offers = previously_staged(checkout)
     with Path(feed).open(encoding="utf-8-sig", newline="") as stream:
         def order(row):
             offer_id = hashlib.sha256((str(row.get("merchant_id", "")) + ":" + str(row.get("aw_product_id", ""))).encode()).hexdigest()[:24]
-            return (0 if offer_id == preferred_offer else 1, int(offer_id in used_offers or legacy_staged(checkout, row)), sales_price_rank(row), seasonal_rank(row, now))
+            return (0 if offer_id == preferred_offer else 1, int(offer_id in used_offers or legacy_staged(checkout, row)), sales_price_rank(row), category_rank(row), seasonal_rank(row, now))
         ordered_rows = rank_proven_rows(sorted(csv.DictReader(stream), key=order), priority_path)
         for row in sorted(ordered_rows, key=lambda row: order(row)[:2]):
             url = row.get("aw_deep_link")
@@ -157,7 +162,7 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
                 brief["campaign_channel"] = target
                 if kind == "video":
                     brief["video_concept"] = "product_showcase_main"
-            if kind == "image":
+            if kind == "image" or (kind == "video" and scripted):
                 from .campaign_purchase import purchase_path
                 try:
                     purchase = purchase_path(brief, target)
@@ -166,6 +171,12 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
                     continue
                 brief["image_purchase_url"] = purchase["url"]
                 brief["image_purchase_code"] = purchase["code"]
+                if kind == "video":
+                    low = hints.get(target, {}).get("hook") == "LOW_RETENTION"
+                    brief["conversion_variant"] = ("price_first" if target == PRIMARY_TARGET else "product_first") if not low else ("product_first" if target == PRIMARY_TARGET else "price_first")
+                    if retry_variant(checkout, _key(brief, key_kind), target, purchase["offer_id"], hints):
+                        key_kind += "_retention_v2"
+                        brief["conversion_variant"] = "detail_first"
             content_key = _key(brief, key_kind)
             # Preserve locks written before prices were normalised.
             price = format(float(brief["price"]), ".2f")

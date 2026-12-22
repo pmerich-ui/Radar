@@ -17,6 +17,12 @@ CHECK_LIMIT = 15
 FIELDS = ("merchant_id", "aw_product_id", "currency", "in_stock", "search_price",
           "merchant_deep_link", "aw_deep_link", "merchant_image_url", "product_name", "merchant_name")
 
+# Soft exploration categories, not product claims or verified demand.
+CATEGORY = re.compile(r"auto(zubehör|pflege)|car (care|clean|accessor)|küchen|kitchen|schneid|wasserkocher|werkzeug|schraub|tool|ladegerät|charger|handy|smartphone|haushalt|reinig|cleaning|rasier|trimmer|pflege|groom", re.I)
+
+def category_rank(row):
+    return int(not CATEGORY.search(str(row.get("product_name", ""))))
+
 def sample(pool, row, hour):
     """Keep only a bounded rotating private sample of authenticated feed rows."""
     if row.get("currency") == "CHF" or str(row.get("in_stock", "")).lower() not in {"1", "true", "yes"}:
@@ -33,6 +39,12 @@ def sample(pool, row, hour):
         return
     bucket = pool.setdefault(mid, [])
     rank = hashlib.sha256((hour + ":" + mid + ":" + pid).encode()).hexdigest()
+    # Some of the rotating sample favours useful low-friction categories;
+    # the remaining hash ranks keep other products in exploration.
+    if int(rank[:2], 16) < 128:
+        rank = ("1" if category_rank(item) == 0 else "0") + rank
+    else:
+        rank = "1" + rank
     if any(x[1] == pid for x in bucket):
         return
     entry = (rank, pid, item)

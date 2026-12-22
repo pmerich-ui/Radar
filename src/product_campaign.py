@@ -122,6 +122,14 @@ def purchase_script(brief, price):
     """Original German buying-check storyboard, grounded only in verified inputs.
     No discount, functionality or delivery promise is inferred.
     """
+    if brief.get("conversion_variant") in ("price_first", "product_first", "detail_first"):
+        variant = brief["conversion_variant"]
+        return [
+            {"scene":"hook", "seconds":2, "headline":f"CHF {price:.2f}" if variant == "price_first" else "Originalprodukt" if variant == "product_first" else "Genauer Kaufcheck", "line":brief["title"], "visual":"product_and_price"},
+            {"scene":"detail", "seconds":4, "headline":"Produkt im Detail", "line":brief["title"], "visual":"product_detail"},
+            {"scene":"offer", "seconds":5, "headline":"Angebot in CHF", "line":brief["merchant"], "visual":"product_and_offer"},
+            {"scene":"cta", "seconds":7, "headline":"Zum Angebot", "line":"Produktlink in der Beschreibung oder QR scannen.", "visual":"product_and_link"},
+        ]
     if brief.get("video_concept") == "product_showcase_main":
         return [
             {"scene":"hook", "seconds":3, "headline":"Das Produkt im Fokus", "line":brief["title"], "visual":"product_and_price"},
@@ -194,7 +202,45 @@ def image_ad(brief, photo, price, target, scene="offer", script=None):
         draw.rounded_rectangle((80,y,920,y+116),radius=28,fill=accent)
         text="Auf DealRadar ansehen"
         draw.text((110,y+30),text,font=_fit(draw,text,bold,780,48),fill=dark)
-    if script:
+    if script and brief.get("conversion_variant"):
+        if photo is None:
+            raise ValueError("PRODUCT_PHOTO_REQUIRED_FOR_VIDEO")
+        entry = next(s for s in script if s["scene"] == scene)
+        variant = brief["conversion_variant"]
+        # The first frame shows the real item, its title and the verified CHF price.
+        # No generic placeholder and no invented demonstration.
+        if scene == "hook":
+            if variant == "price_first":
+                price_at(255,112)
+                title_at(390,175,58)
+                draw.rounded_rectangle((80,575,920,1405),radius=32,fill="#f6f5f3")
+                asset_at(595,1385)
+            else:
+                draw.rounded_rectangle((80,255,920,1055),radius=32,fill="#f6f5f3" if variant == "product_first" else "#e6eff4")
+                asset_at(275,1035)
+                title_at(1075,195,58)
+                price_at(1290,105)
+        elif scene == "cta":
+            from .campaign_purchase import purchase_path, draw_purchase_qr
+            info = purchase_path(brief, brief.get("campaign_channel", "dy3ko4nveu0o"))
+            title_at(265,185,58)
+            draw.rounded_rectangle((80,465,920,1140),radius=32,fill="#f6f5f3")
+            asset_at(485,1120)
+            draw_purchase_qr(canvas,info["url"],80,1170,340)
+            draw.text((440,1170),price_text,font=_fit(draw,price_text,bold,470,80),fill=accent)
+            draw.text((440,1280),"QR scannen",font=bold(42),fill="white")
+            draw.text((440,1340),"Zum Produkt",font=regular(38),fill="white")
+            draw.text((440,1400),"Code "+info["code"],font=regular(32),fill=accent)
+            draw.text((80,1525),"pmerich-ui.github.io/Radar/",font=regular(32),fill="white")
+        else:
+            draw.text((80,265),entry["headline"],font=_fit(draw,entry["headline"],bold,820,66),fill=accent)
+            title_at(355,185,57)
+            draw.rounded_rectangle((80,550,920,1220),radius=32,fill="#f6f5f3")
+            asset_at(570,1200)
+            price_at(1240,112)
+            if scene == "offer":
+                draw.text((80,1390),brief["merchant"],font=_fit(draw,brief["merchant"],regular,820,45),fill="white")
+    elif script:
         # The actual storyboard drives every visible scene, not only a JSON log.
         entry = next(s for s in script if s["scene"] == scene)
         idx = script.index(entry)
@@ -251,7 +297,7 @@ def image_ad(brief, photo, price, target, scene="offer", script=None):
         draw.text((400,1305),"QR scannen",font=bold(45),fill="white")
         draw.text((400,1365),"Zum Produkt",font=regular(39),fill="white")
         draw.text((400,1425),"Code "+info["code"],font=regular(35),fill=accent)
-        draw.text((80,1520),"DealRadar Schweiz · Profil-Link",font=regular(33),fill="white")
+        draw.text((80,1520),"pmerich-ui.github.io/Radar/",font=regular(33),fill="white")
     elif scene=="offer" and photo is not None:
         # Product-first still ad: retain the entire authentic product photo,
         # enlarge it on a clean neutral studio panel; no invented product pixels.
@@ -296,7 +342,7 @@ def produce(manifest, output):
     photo, audio, price = validate(brief, manifest.parent)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha256(json.dumps({"renderer_version": 21, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
+    key = hashlib.sha256(json.dumps({"renderer_version": 22, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
     png, mp4 = output / f"{key}.png", output / f"{key}.mp4"
     report = output / f"{key}.json"
     if report.exists():

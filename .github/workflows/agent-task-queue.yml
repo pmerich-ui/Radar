@@ -6,6 +6,8 @@ on:
       - '.github/workflows/agent-task-queue.yml'
       - 'src/growth_handoff.py'
       - 'src/sales_first.py'
+      - 'src/conversion_optimizer.py'
+      - 'tests/test_conversion_optimizer.py'
       - 'tests/test_sales_first.py'
       - 'src/production_health.py'
       - 'src/merchant_campaign_runner.py'
@@ -469,6 +471,12 @@ jobs:
             git commit -m 'Persist hashed merchant processing state'
             git push origin HEAD:dealradar-media
           fi
+      - name: Read optional daily Buffer performance signals without publishing
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+        run: python -m src.conversion_optimizer
       - name: Produce daily product-first images and scripted videos and hand off one
         continue-on-error: true
         run: |

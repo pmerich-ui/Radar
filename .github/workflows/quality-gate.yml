@@ -4,6 +4,8 @@ on:
     paths:
       - 'src/revenue_quality.py'
       - 'src/sales_first.py'
+      - 'src/conversion_optimizer.py'
+      - 'tests/test_conversion_optimizer.py'
       - 'tests/test_sales_first.py'
       - 'tests/test_revenue_quality.py'
       - 'src/buffer_worker.py'
@@ -109,6 +111,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_campaign_purchase.py' -v
           python -m unittest discover -s tests -p 'test_daily_campaign.py' -v
           python -m unittest discover -s tests -p 'test_sales_first.py' -v
+          python -m unittest discover -s tests -p 'test_conversion_optimizer.py' -v
           python -m unittest discover -s tests -p 'test_product_campaign.py' -v
           python -m unittest discover -s tests -p 'test_merchant_redirects.py' -v
           python -m unittest discover -s tests -p 'test_merchant_evidence_builder.py' -v
