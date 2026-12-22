@@ -123,7 +123,10 @@ def stage(video, receipt, checkout, qa=inspect, git_call=git):
     (ready / "receipt.json").write_text(json.dumps(public,ensure_ascii=False)+"\n",encoding="utf-8")
     if content_marker is not None:
         content_marker.parent.mkdir(parents=True, exist_ok=True)
-        content_marker.write_text(json.dumps({"sha256": digest, "content_key": content_key})+"\n", encoding="utf-8")
+        lock = {"sha256": digest, "content_key": content_key}
+        if evidence.get("affiliate_ad") is True and isinstance(evidence.get("offer_id"), str) and re.fullmatch(r"[a-f0-9]{24}", evidence["offer_id"]):
+            lock["offer_id"] = evidence["offer_id"]
+        content_marker.write_text(json.dumps(lock)+"\n", encoding="utf-8")
         git_call(root,"add","-A","--","ready",str(content_marker.relative_to(root)))
     else:
         git_call(root,"add","-A","--","ready")

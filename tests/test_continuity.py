@@ -48,6 +48,11 @@ class Continuity(TestCase):
                 self.assertEqual(guide.fallback(self.root,self.root),"PRODUCT_SLOT_RESERVED")
             run.assert_not_called()
             self.media.write_text(json.dumps({"status":"NO_NEW_VERIFIED_VIDEO"}))
+            self.assertEqual(guide.fallback(self.root,self.root),"AFFILIATE_RESEARCH_PRIORITY")
+            run.assert_not_called()
+            (self.root/"state").mkdir()
+            (self.root/"state/hourly-health.json").write_text(json.dumps({"history":[
+                {"delivery":"SCHEDULED","affiliate_offer_scheduled":format(i,"024x")} for i in range(4)]}))
             self.assertEqual(guide.fallback(self.root,self.root),"STAGED")
             run.assert_called_once()
 

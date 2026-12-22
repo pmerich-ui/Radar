@@ -32,6 +32,8 @@ def run(url, *, append=False):
                 from .swiss_discovery import collect_seed
                 import json
                 pool = {}
+                from .sales_first import sample, save_samples
+                photo_pool = {}
                 hour = datetime.now(timezone.utc).strftime("%Y%m%d%H")
                 count = scanned = 0
                 header = [*(f for f in reader.fieldnames if f not in {"feed_retrieved_at", "dealradar_image_source"}), "feed_retrieved_at", "dealradar_image_source"]
@@ -64,6 +66,7 @@ def run(url, *, append=False):
                         scanned += 1
                         if scanned > 3000000: raise ValueError("ROW_LIMIT")
                         if row.get("currency") != "CHF":
+                            sample(photo_pool, row, hour)
                             if not append:
                                 collect_seed(pool, row, hour)
                             continue
@@ -84,6 +87,7 @@ def run(url, *, append=False):
                         writer.writerow(row)
                         count += 1
                 target.with_suffix(".tmp").replace(target)
+                save_samples(root, photo_pool, hour, append=append)
                 if pool:
                     with tempfile.NamedTemporaryFile("w", dir=root, delete=False) as sample:
                         json.dump({mid: [url for _, url in entries] for mid, entries in pool.items()}, sample)
