@@ -1,5 +1,13 @@
 # DealRadar Schweiz – Produktions- und Verkaufsnachweis
 
+## Awin-Leseweg – verifiziert am 22.12.2026
+
+- Der bestehende Awin-API-Zugang für Publisher 3142204 funktioniert. [Ledger-Lauf 50926098204](https://github.com/pmerich-ui/Radar/actions/runs/50926098204), Job 157206508689, abgeschlossen am 22.12.2026 um 00:33 Zürich: `AWIN_LEDGER_ENCRYPTED_SAVED`. Der Lauf prüfte sechs 30-Tage-Fenster und aktualisierte den verschlüsselten Ledger auf `dealradar-media`. Dies ist ein erfolgreicher Datenabruf, kein Verkaufsnachweis.
+- [Live-Reporting-Lauf 50840577611](https://github.com/pmerich-ui/Radar/actions/runs/50840577611), Job 156911380465, vom 21.12.2026: `AWIN_PERFORMANCE_READ_OK`, `AWIN_TRANSACTIONS_READ_OK`, `AWIN_PAYMENTS_READ_OK`. Private Berichte werden absichtlich nicht im öffentlichen Repository oder den Logs gespeichert.
+- Bei jeder Einnahmenfrage zuerst die aktuellen Repository-Workflow-Runs über `GET /repos/pmerich-ui/Radar/actions/runs?per_page=30&page=N` abrufen, nach `.github/workflows/awin-transaction-check.yml` bzw. `.github/workflows/awin-live-reporting.yml` filtern und die konkreten Jobprotokolle lesen. Nicht aus einem grünen Gesamtstatus auf Awin-Erfolg schliessen. Datum und Ergebnis des letzten erfolgreichen Abrufs angeben. Bei neueren Fehlern deren Status zusätzlich berücksichtigen. Die verschlüsselte Historie und `state/production-acceptance.json` bleiben erhalten.
+- Nur aggregierte, ohnehin vorhandene Zähler als Nachweis verwenden. Beträge, Zahlungsdetails und private Transaktionsdaten weiterhin ausschliesslich in autorisierten privaten Datenquellen prüfen. Erfolgreicher Zahlungsabruf bedeutet nicht, dass eine Auszahlung stattfand. Kein direkter Chat-Awin-Connector und keine neue Token-Anforderung nötig; der bestehende autorisierte GitHub-Leseweg genügt für den Statusnachweis. Bei fehlender Geldbetragsquelle den Betrag als nicht verifiziert kennzeichnen, nicht als null interpretieren.
+- Zeitpläne unverändert: Ledger täglich 17:10 UTC; Live-Reporting täglich 06:35 UTC. Keine zusätzlichen Scheduler, Kosten, Publisher-Mutationen oder Secret-Änderungen.
+
 ## Awin-Verkaufszuordnung je TikTok-Kanal (neu)
 
 DealRadar generiert für jedes unabhängig verifizierte Awin-Angebot zwei separate `clickref`-Affiliate-Links. Der offizielle Awin-Publisher-Link mit Publisher `3142204` wird dabei nicht durch einen fremden Link ersetzt. Die Produktseite nutzt den kanalbezogenen Link **nur**, wenn der Besucher die jeweilige gekennzeichnete URL aufruft:
