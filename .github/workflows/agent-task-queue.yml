@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/agent-task-queue.yml'
       - 'src/growth_handoff.py'
+      - 'src/sales_first.py'
+      - 'tests/test_sales_first.py'
       - 'src/production_health.py'
       - 'src/merchant_campaign_runner.py'
       - 'src/swiss_discovery.py'
@@ -381,6 +383,9 @@ jobs:
           except (OSError, ValueError, TypeError):
               raise SystemExit("FIRECRAWL_AUTH_TRANSPORT_OR_RESPONSE_FAILED") from None
           PY
+      - name: Discover additional exact live CHF products with authenticated feed photos
+        continue-on-error: true
+        run: python -m src.sales_first
       - name: Independently check current CHF feed against live merchant product facts
         continue-on-error: true
         env:
@@ -500,7 +505,7 @@ jobs:
               git push origin HEAD:dealradar-media
             fi
           fi
-      - name: Stage one original shopping lesson only when no new affiliate creative is ready
+      - name: Stage limited shopping lesson only after four distinct affiliate schedules
         continue-on-error: true
         run: |
           python - <<'PY'

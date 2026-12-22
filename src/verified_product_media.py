@@ -120,12 +120,14 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
     root.mkdir(parents=True, exist_ok=True)
     candidates, seen = [], set()
     render_failures = attempts = 0
+    from .sales_first import previously_staged, legacy_staged
+    used_offers = previously_staged(checkout)
     with Path(feed).open(encoding="utf-8-sig", newline="") as stream:
         def order(row):
             offer_id = hashlib.sha256((str(row.get("merchant_id", "")) + ":" + str(row.get("aw_product_id", ""))).encode()).hexdigest()[:24]
-            return (0 if offer_id == preferred_offer else 1, sales_price_rank(row), seasonal_rank(row, now))
+            return (0 if offer_id == preferred_offer else 1, int(offer_id in used_offers or legacy_staged(checkout, row)), sales_price_rank(row), seasonal_rank(row, now))
         ordered_rows = rank_proven_rows(sorted(csv.DictReader(stream), key=order), priority_path)
-        for row in sorted(ordered_rows, key=lambda row: order(row)[0]):
+        for row in sorted(ordered_rows, key=lambda row: order(row)[:2]):
             url = row.get("aw_deep_link")
             if url not in allowed or url in seen:
                 continue

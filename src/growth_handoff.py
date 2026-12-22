@@ -150,6 +150,10 @@ def fallback(root, temp):
             return "PRODUCT_SLOT_RESERVED"
     elif (temp / "catalog-synced.flag").exists():
         return "PRODUCT_HANDOFF_UNCERTAIN"
-    result = run(root)
+    from .sales_first import guide_allowed
+    if not guide_allowed(root):
+        result = "AFFILIATE_RESEARCH_PRIORITY"
+    else:
+        result = run(root)
     (temp / "guide-result.json").write_text(json.dumps({"status": result}))
     return result

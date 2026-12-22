@@ -38,6 +38,16 @@ def record(root, now):
                 event=event, guide=guide, delivery=status, images=media.get("images_rendered"),
                 videos=(media.get("videos_rendered") or 0) + int(guide == "STAGED"),
                 catalog_sync=(temp / "catalog-synced.flag").is_file(), gap=bool(gap))
+    # Distinguish commercial scheduling from generic content and public posts.
+    # The current ready receipt is only credited for a new successful schedule.
+    if status == "SCHEDULED":
+        ready = json.loads((root / "ready/receipt.json").read_text())
+        if ready.get("affiliate_ad") is True:
+            item["affiliate_offer_scheduled"] = ready.get("offer_id")
+        elif ready.get("affiliate_ad") is False:
+            item["guide_scheduled"] = True
+    item["affiliate_images_rendered"] = media.get("images_rendered") or 0
+    item["affiliate_videos_rendered"] = media.get("videos_rendered") or 0
     state.update(last_schedule=now.isoformat() if scheduled else last,
                  without_new_schedule=empty, history=(state.get("history", [])+[item])[-48:])
     path.parent.mkdir(exist_ok=True)
