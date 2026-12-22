@@ -1,13 +1,13 @@
 {
-  "day_utc": "20261221",
-  "created": [],
-  "existing": [
-    "coo-20261221-deals",
-    "coo-20261221-creative",
-    "coo-20261221-produce",
-    "coo-20261221-qa",
-    "coo-20261221-publish"
+  "day_utc": "20261222",
+  "created": [
+    "coo-20261222-deals",
+    "coo-20261222-creative",
+    "coo-20261222-produce",
+    "coo-20261222-qa",
+    "coo-20261222-publish"
   ],
+  "existing": [],
   "publication_authorized": false,
   "external_actions": false
 }
