@@ -4,18 +4,6 @@
   "without_new_schedule": 5,
   "history": [
     {
-      "at": "2026-12-17T09:54:23.252738+00:00",
-      "run": "50024757323",
-      "scheduled": false,
-      "event": "push",
-      "guide": "GUIDE_LIMIT_OR_EXHAUSTED",
-      "delivery": "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY",
-      "images": 0,
-      "videos": 0,
-      "catalog_sync": true,
-      "gap": false
-    },
-    {
       "at": "2026-12-17T09:59:30.565718+00:00",
       "run": "50025464130",
       "scheduled": true,
@@ -580,6 +568,35 @@
       "gap": false,
       "affiliate_images_rendered": 0,
       "affiliate_videos_rendered": 0
+    },
+    {
+      "at": "2026-12-22T13:58:02.639944+00:00",
+      "run": "51074276023",
+      "scheduled": false,
+      "event": "push",
+      "guide": "AFFILIATE_RESEARCH_PRIORITY",
+      "delivery": "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY",
+      "images": 0,
+      "videos": 0,
+      "catalog_sync": true,
+      "gap": false,
+      "affiliate_images_rendered": 0,
+      "affiliate_videos_rendered": 0
     }
-  ]
+  ],
+  "conversion_feedback": {
+    "date": "2026-12-22",
+    "channels": {
+      "dy3ko4nveu0o": {
+        "hook": "NO_MATURE_SAMPLE",
+        "weak_offers": {},
+        "scope": "BOUNDED_POST_SAMPLE"
+      },
+      "erco227": {
+        "hook": "LOW_RETENTION",
+        "weak_offers": {},
+        "scope": "BOUNDED_POST_SAMPLE"
+      }
+    }
+  }
 }
