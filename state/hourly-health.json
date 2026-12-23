@@ -1,20 +1,8 @@
 {
-  "audit_window": 83239,
-  "last_schedule": "2026-12-22T22:03:26.408151+00:00",
-  "without_new_schedule": 9,
+  "audit_window": 83240,
+  "last_schedule": "2026-12-23T02:27:54.181062+00:00",
+  "without_new_schedule": 10,
   "history": [
-    {
-      "at": "2026-12-17T15:41:51.749688+00:00",
-      "run": "50090768127",
-      "scheduled": false,
-      "event": "push",
-      "guide": "GUIDE_LIMIT_OR_EXHAUSTED",
-      "delivery": "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY",
-      "images": 0,
-      "videos": 0,
-      "catalog_sync": true,
-      "gap": false
-    },
     {
       "at": "2026-12-17T16:41:10.913750+00:00",
       "run": "50103236596",
@@ -590,10 +578,24 @@
       "gap": false,
       "affiliate_images_rendered": 0,
       "affiliate_videos_rendered": 0
+    },
+    {
+      "at": "2026-12-23T02:27:54.181062+00:00",
+      "run": "51227599363",
+      "scheduled": true,
+      "event": "schedule",
+      "guide": "AFFILIATE_RESEARCH_PRIORITY",
+      "delivery": "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY",
+      "images": 0,
+      "videos": 0,
+      "catalog_sync": true,
+      "gap": true,
+      "affiliate_images_rendered": 0,
+      "affiliate_videos_rendered": 0
     }
   ],
   "conversion_feedback": {
-    "date": "2026-12-22",
+    "date": "2026-12-23",
     "channels": {
       "dy3ko4nveu0o": {
         "hook": "NO_MATURE_SAMPLE",
