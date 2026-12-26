@@ -10,7 +10,7 @@ def narration(brief, root, key):
     try:
         engine = shutil.which("piper")
         model = os.environ.get("DEALRADAR_PIPER_DE_MODEL")
-        if not engine or not model or not Path(model).is_file():
+        if os.environ.get("DEALRADAR_PIPER_LICENSE_CONFIRMED") != "1" or not engine or not model or not Path(model).is_file():
             return None
         from decimal import Decimal
         price = Decimal(str(brief["price"]))
