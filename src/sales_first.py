@@ -13,7 +13,7 @@ from urllib.robotparser import RobotFileParser
 
 SAMPLE_PER_MERCHANT = 12
 MAX_MERCHANTS = 100
-CHECK_LIMIT = 15
+CHECK_LIMIT = 25
 FIELDS = ("merchant_id", "aw_product_id", "currency", "in_stock", "search_price",
           "merchant_deep_link", "aw_deep_link", "merchant_image_url", "product_name", "merchant_name")
 
