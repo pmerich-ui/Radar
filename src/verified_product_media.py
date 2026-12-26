@@ -202,6 +202,9 @@ def _run_kind(feed, evidence, output, checkout, *, now=None, stage_media=stage, 
                     brief["audio"] = audio_name
                     brief["audio_sha256"] = hashlib.sha256(audio_path.read_bytes()).hexdigest()
                     brief["audio_rights_evidence"] = "dealradar_original_programmatic_synthesis"
+                    if scripted and not brief.get("voice_rights_evidence"):
+                        from .creative_optimizer import narration
+                        brief.update(narration(brief, Path(evidence).parent, content_key) or {})
                 with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json",
                                                  dir=Path(evidence).parent) as manifest:
                     json.dump(brief, manifest)

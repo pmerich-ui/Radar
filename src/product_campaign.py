@@ -379,7 +379,7 @@ def produce(manifest, output):
     photo, audio, price = validate(brief, manifest.parent)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha256(json.dumps({"renderer_version": 23, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
+    key = hashlib.sha256(json.dumps({"renderer_version": 24, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
     png, mp4 = output / f"{key}.png", output / f"{key}.mp4"
     report = output / f"{key}.json"
     if report.exists():
@@ -389,14 +389,16 @@ def produce(manifest, output):
             return previous
     image_ad(brief, photo, price, png)
     quality_hint = creative_quality_hint(photo)
+    from .creative_optimizer import assess
+    image_quality = assess(brief, quality_hint)
     if audio is None:
         result = {"id": key, "image": png.name, "image_sha256": _digest(png), "video": None,
-                  "creative_quality": quality_hint, "status": "IMAGE_EVIDENCE_PENDING", "video_status": "AUDIO_EVIDENCE_MISSING", "publishable": False}
+                  "creative_quality": image_quality, "status": "IMAGE_EVIDENCE_PENDING", "video_status": "AUDIO_EVIDENCE_MISSING", "publishable": False}
         report.write_text(json.dumps(result, indent=2), encoding="utf-8")
         return result
     if photo is None:
         result = {"id": key, "image": png.name, "image_sha256": _digest(png), "video": None,
-                  "creative_quality": quality_hint, "status": "IMAGE_EVIDENCE_PENDING", "video_status": "PRODUCT_PHOTO_REQUIRED_FOR_VIDEO", "publishable": False}
+                  "creative_quality": image_quality, "status": "IMAGE_EVIDENCE_PENDING", "video_status": "PRODUCT_PHOTO_REQUIRED_FOR_VIDEO", "publishable": False}
         report.write_text(json.dumps(result, indent=2), encoding="utf-8")
         return result
     script = purchase_script(brief, price) if brief.get("video_concept") in ("purchase_check", "product_showcase", "product_showcase_main") else None
@@ -405,15 +407,22 @@ def produce(manifest, output):
     import tempfile
     with tempfile.TemporaryDirectory(dir=output) as work:
         frames = []
+        used_assets = set()
         for index, scene in enumerate(("hook","detail","offer","cta")):
             frame = Path(work) / f"{index}.png"
             scene_photo = photo
             # Optional actual merchant lifestyle/detail photographs, individually hash- and rights-bound.
             asset_kind = "lifestyle" if scene == "hook" else "macro" if scene == "detail" else None
             if asset_kind and brief.get(asset_kind + "_rights_evidence"):
-                scene_photo = _local_asset(manifest.parent, brief.get(asset_kind + "_photo", ""),
-                                           brief.get(asset_kind + "_sha256"))
-            image_ad(brief, scene_photo, price, frame, scene=scene, script=script)
+                try:
+                    scene_photo = _local_asset(manifest.parent, brief.get(asset_kind + "_photo", ""),
+                                               brief.get(asset_kind + "_sha256"))
+                    image_ad(brief, scene_photo, price, frame, scene=scene, script=script)
+                    used_assets.add(asset_kind)
+                except Exception:
+                    image_ad(brief, photo, price, frame, scene=scene, script=script)
+            else:
+                image_ad(brief, photo, price, frame, scene=scene, script=script)
             frames.append(frame)
         args = ["ffmpeg","-nostdin","-v","error","-y"]
         for frame in frames:
@@ -422,7 +431,11 @@ def produce(manifest, output):
         # Optional rights-cleared recorded narration with matching timed captions.
         voice = None
         if brief.get("voice_rights_evidence"):
-            voice = _local_asset(manifest.parent, brief.get("voice", ""), brief.get("voice_sha256"))
+            try:
+                voice = _local_asset(manifest.parent, brief.get("voice", ""), brief.get("voice_sha256"))
+            except (OSError, ValueError):
+                voice = None
+        if voice:
             args += ["-i",str(voice)]
         filters = []
         for i, duration in enumerate(durations):
@@ -439,7 +452,7 @@ def produce(manifest, output):
     qa = inspect(mp4)
     result = {"id": key, "image": png.name, "video": mp4.name, "image_sha256": _digest(png),
               "video_sha256": _digest(mp4), "product_photo_sha256": _digest(photo), "product_photo_scenes": len(frames), "technical_qa": qa, "video_provider": routing["provider"], "storyboard": script, "provider_attempts": routing["attempts"], "provider_checks": routing["checks"],
-              "creative_quality": quality_hint, "status": "EXTERNAL_EVIDENCE_PENDING" if qa["status"] == "TECHNICAL_PASS" else "BLOCKED",
+              "creative_quality": assess(brief, quality_hint, script, qa, voice, "lifestyle" in used_assets, "macro" in used_assets), "status": "EXTERNAL_EVIDENCE_PENDING" if qa["status"] == "TECHNICAL_PASS" else "BLOCKED",
               "publishable": False, "requires": ["external_price_recheck", "independent_rights_review",
               "affiliate_tracking_review", "platform_publication_capability"]}
     report.write_text(json.dumps(result, indent=2), encoding="utf-8")
