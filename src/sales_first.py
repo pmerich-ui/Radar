@@ -11,9 +11,9 @@ import unicodedata
 from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
 
-SAMPLE_PER_MERCHANT = 12
+SAMPLE_PER_MERCHANT = 24
 MAX_MERCHANTS = 100
-CHECK_LIMIT = 25
+CHECK_LIMIT = 45
 FIELDS = ("merchant_id", "aw_product_id", "currency", "in_stock", "search_price",
           "merchant_deep_link", "aw_deep_link", "merchant_image_url", "product_name", "merchant_name")
 
@@ -110,6 +110,8 @@ def source(root, *, now=None, reader=None, limit=CHECK_LIMIT):
                 or not valid_url(row.get("merchant_deep_link")) or not _affiliate_from_feed(row)):
             continue
         groups[row["merchant_id"]].append(row)
+    for mid, items in groups.items():
+        items.sort(key=lambda row: hashlib.sha256((str(now.toordinal()*24+now.hour)+":"+str(row["aw_product_id"])).encode()).hexdigest())
     # Round-robin across active merchants; rotate merchant order each hour.
     merchants = sorted(groups)
     if merchants:

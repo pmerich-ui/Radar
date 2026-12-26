@@ -111,6 +111,9 @@ jobs:
           python -m unittest discover -s tests -p 'test_campaign_purchase.py' -v
           python -m unittest discover -s tests -p 'test_daily_campaign.py' -v
           python -m unittest discover -s tests -p 'test_sales_first.py' -v
+          python -m unittest discover -s tests -p 'test_v17*.py' -v
+          python -m unittest discover -s tests -p 'test_creative_optimizer.py' -v
+          python -m unittest discover -s tests -p 'test_premium_nonblocking.py' -v
           python -m unittest discover -s tests -p 'test_conversion_optimizer.py' -v
           python -m unittest discover -s tests -p 'test_product_campaign.py' -v
           python -m unittest discover -s tests -p 'test_merchant_redirects.py' -v
