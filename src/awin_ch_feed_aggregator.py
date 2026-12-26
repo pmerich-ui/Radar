@@ -79,7 +79,7 @@ def select_ch_feeds(rows, existing_url="", limit=MAX_EXTRA_FEEDS):
                     and count.isdigit() and 0 < int(count) <= 50_000):
                 crossborder.append((str(item.get("Last Imported", "")), url))
     candidates.sort(reverse=True)
-    if candidates:
+    if len(candidates) > limit and limit > 0:
         offset = int(datetime.now(timezone.utc).timestamp() // 3600) % len(candidates)
         candidates = candidates[offset:] + candidates[:offset]
     selected = [url for _, url in candidates[:limit]]
