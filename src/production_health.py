@@ -55,6 +55,11 @@ def record(root, now):
             item["guide_scheduled"] = True
     item["affiliate_images_rendered"] = media.get("images_rendered") or 0
     item["affiliate_videos_rendered"] = media.get("videos_rendered") or 0
+    try:
+        from .v17_advisor import diagnose
+        item["v17_advice"] = diagnose(media, status, item["catalog_sync"], empty)
+    except Exception:
+        pass
     state.update(last_schedule=now.isoformat() if scheduled else last,
                  without_new_schedule=empty, history=(state.get("history", [])+[item])[-48:])
     path.parent.mkdir(exist_ok=True)
