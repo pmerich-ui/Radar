@@ -4,18 +4,6 @@
   "without_new_schedule": 35,
   "history": [
     {
-      "at": "2026-12-20T12:49:41.689146+00:00",
-      "run": "50626977078",
-      "scheduled": false,
-      "event": "workflow_run",
-      "guide": "GUIDE_LIMIT_OR_EXHAUSTED",
-      "delivery": "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY",
-      "images": 0,
-      "videos": 0,
-      "catalog_sync": true,
-      "gap": false
-    },
-    {
       "at": "2026-12-20T13:25:48.788860+00:00",
       "run": "50630603806",
       "scheduled": true,
@@ -634,6 +622,20 @@
       "run": "51952175893",
       "scheduled": true,
       "event": "schedule",
+      "guide": "AFFILIATE_RESEARCH_PRIORITY",
+      "delivery": "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY",
+      "images": 0,
+      "videos": 0,
+      "catalog_sync": true,
+      "gap": false,
+      "affiliate_images_rendered": 0,
+      "affiliate_videos_rendered": 0
+    },
+    {
+      "at": "2026-12-26T13:21:11.549268+00:00",
+      "run": "51953038387",
+      "scheduled": false,
+      "event": "push",
       "guide": "AFFILIATE_RESEARCH_PRIORITY",
       "delivery": "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY",
       "images": 0,
