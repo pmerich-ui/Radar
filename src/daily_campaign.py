@@ -32,6 +32,18 @@ def load_state(path, day):
             raise ValueError("DAILY_MEDIA_STATE_INVALID")
     return doc
 
+def prefer_image_slot(checkout, now):
+    """After a video, prioritize a still regardless of the hour.
+    The existing worker remains the only authority for slot availability.
+    """
+    try:
+        if (Path(checkout) / "ready" / "video.mp4").is_file():
+            return True
+    except OSError:
+        pass
+    return now.hour % 3 != 0
+
+
 def run_daily(feed, evidence, output, checkout, *, state_path, priority_path=None,
               now=None, stage_media=None):
     now = now or datetime.now(timezone.utc)
@@ -43,7 +55,7 @@ def run_daily(feed, evidence, output, checkout, *, state_path, priority_path=Non
         # Corrupt production statistics must not disable the authorized publisher.
         # Leave the bad ledger untouched for diagnosis; use the normal verified path.
         options = dict(now=now, priority_path=priority_path, scripted=True,
-                       prefer_image=now.hour % 3 != 0, require_photo=True, render_limit=3)
+                       prefer_image=prefer_image_slot(checkout, now), require_photo=True, render_limit=3)
         if stage_media is not None:
             options["stage_media"] = stage_media
         return {**run_dual(feed, evidence, output, checkout, **options),
@@ -64,15 +76,21 @@ def run_daily(feed, evidence, output, checkout, *, state_path, priority_path=Non
                 limit = remaining - (len(state[kind]) - initial)
                 if limit <= 0:
                     break
-                result = _run_kind(feed, evidence, output, checkout, now=now,
-                    priority_path=priority_path, kind=kind, scripted=True, target=target,
-                    stage_media=None, require_photo=True, batch_seen=state[kind],
-                    render_limit=limit, rendered=record)
-                failures += result.get("render_failures", 0)
+                try:
+                    result = _run_kind(feed, evidence, output, checkout, now=now,
+                        priority_path=priority_path, kind=kind, scripted=True, target=target,
+                        stage_media=None, require_photo=True, batch_seen=state[kind],
+                        render_limit=limit, rendered=record)
+                    failures += result.get("render_failures", 0)
+                except Exception as exc:
+                    # Batch production is optional; the other format and the
+                    # verified delivery path must still get their own attempt.
+                    failures += 1
+                    print("OPTIONAL_BATCH_FAILURE", kind, type(exc).__name__, file=__import__("sys").stderr)
         # Use the existing handoff logic (not a new publisher), favor images in two
         # of every three hourly slots while keeping fully scripted video available.
         options = dict(now=now, priority_path=priority_path, scripted=True,
-                       prefer_image=now.hour % 3 != 0, require_photo=True,
+                       prefer_image=prefer_image_slot(checkout, now), require_photo=True,
                        render_limit=3, rendered=record)
         if stage_media is not None:
             options["stage_media"] = stage_media
