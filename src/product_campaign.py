@@ -148,7 +148,28 @@ def purchase_script(brief, price):
          "line":"Produktlink in der Beschreibung. Preis kann sich ändern.", "visual":"product_offer_and_link"},
     ]
 
-def image_ad(brief, photo, price, target, scene="offer", script=None):
+def creative_quality_hint(photo):
+    """Advisory source-resolution proxy, never a publication decision."""
+    try:
+        with Image.open(photo) as source:
+            w, h = source.size
+        return {"source_resolution_score": min(100, round(100 * min(w, h) / 1080)),
+                "target": 90, "advisory_only": True}
+    except Exception:
+        return {"source_resolution_score": None, "target": 90, "advisory_only": True}
+
+
+def image_ad(brief, photo, price, target, scene="offer", script=None, *, premium=True):
+    # An optional creative treatment must never introduce a new failure gate.
+    if premium:
+        try:
+            return _image_ad(brief, photo, price, target, scene, script, premium=True)
+        except Exception:
+            pass
+    return _image_ad(brief, photo, price, target, scene, script, premium=False)
+
+
+def _image_ad(brief, photo, price, target, scene="offer", script=None, *, premium=False):
     template = _template(brief)
     dark, light, accent = PALETTES[template % 6]
     layout = template // 6
@@ -161,6 +182,14 @@ def image_ad(brief, photo, price, target, scene="offer", script=None):
             glow = max(0, 1 - (((x-cx)/220)**2 + ((y-190)/270)**2)**0.5)
             pixels[x,y] = tuple(round(a+(b-a)*glow) for a,b in zip(dark,light))
     canvas = small.resize((1080,1920), Image.Resampling.BICUBIC)
+    if premium:
+        # Fine studio lighting, not synthetic product imagery.
+        vignette = Image.new("L", (270,480))
+        vp = vignette.load()
+        for y in range(480):
+            for x in range(270):
+                vp[x,y] = int(min(38, 38*((x-135)**2/135**2+(y-240)**2/240**2)/2))
+        canvas.paste((0,0,0), (0,0,1080,1920), vignette.resize(canvas.size, Image.Resampling.BICUBIC))
     draw = ImageDraw.Draw(canvas)
     base = "/usr/share/fonts/truetype/dejavu/DejaVuSans"
     bold = lambda size: ImageFont.truetype(base + "-Bold.ttf", size)
@@ -195,6 +224,14 @@ def image_ad(brief, photo, price, target, scene="offer", script=None):
             product=ImageOps.contain(original,(840,bottom-top),Image.Resampling.LANCZOS)
             px=80+(840-product.width)//2
             py=top+(bottom-top-product.height)//2
+            if premium:
+                # Subtle studio depth, without changing any original product pixels.
+                shadow = Image.new("RGBA", canvas.size, (0,0,0,0))
+                mask = Image.new("L", canvas.size, 0)
+                mask.paste(product.getchannel("A"), (px,py+12))
+                mask = mask.filter(ImageFilter.GaussianBlur(16)).point(lambda v: v*22//100)
+                shadow.putalpha(mask)
+                canvas.paste(shadow, (0,0), shadow)
             canvas.paste(product,(px,py),product)
     def price_at(y,size=130):
         draw.text((80,y),price_text,font=_fit(draw,price_text,bold,820,size),fill=accent)
@@ -342,7 +379,7 @@ def produce(manifest, output):
     photo, audio, price = validate(brief, manifest.parent)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
-    key = hashlib.sha256(json.dumps({"renderer_version": 22, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
+    key = hashlib.sha256(json.dumps({"renderer_version": 23, "brief": brief}, sort_keys=True).encode()).hexdigest()[:24]
     png, mp4 = output / f"{key}.png", output / f"{key}.mp4"
     report = output / f"{key}.json"
     if report.exists():
@@ -351,14 +388,15 @@ def produce(manifest, output):
                 not previous.get("video") or (mp4.is_file() and _digest(mp4) == previous.get("video_sha256"))):
             return previous
     image_ad(brief, photo, price, png)
+    quality_hint = creative_quality_hint(photo)
     if audio is None:
         result = {"id": key, "image": png.name, "image_sha256": _digest(png), "video": None,
-                  "status": "IMAGE_EVIDENCE_PENDING", "video_status": "AUDIO_EVIDENCE_MISSING", "publishable": False}
+                  "creative_quality": quality_hint, "status": "IMAGE_EVIDENCE_PENDING", "video_status": "AUDIO_EVIDENCE_MISSING", "publishable": False}
         report.write_text(json.dumps(result, indent=2), encoding="utf-8")
         return result
     if photo is None:
         result = {"id": key, "image": png.name, "image_sha256": _digest(png), "video": None,
-                  "status": "IMAGE_EVIDENCE_PENDING", "video_status": "PRODUCT_PHOTO_REQUIRED_FOR_VIDEO", "publishable": False}
+                  "creative_quality": quality_hint, "status": "IMAGE_EVIDENCE_PENDING", "video_status": "PRODUCT_PHOTO_REQUIRED_FOR_VIDEO", "publishable": False}
         report.write_text(json.dumps(result, indent=2), encoding="utf-8")
         return result
     script = purchase_script(brief, price) if brief.get("video_concept") in ("purchase_check", "product_showcase", "product_showcase_main") else None
@@ -401,7 +439,7 @@ def produce(manifest, output):
     qa = inspect(mp4)
     result = {"id": key, "image": png.name, "video": mp4.name, "image_sha256": _digest(png),
               "video_sha256": _digest(mp4), "product_photo_sha256": _digest(photo), "product_photo_scenes": len(frames), "technical_qa": qa, "video_provider": routing["provider"], "storyboard": script, "provider_attempts": routing["attempts"], "provider_checks": routing["checks"],
-              "status": "EXTERNAL_EVIDENCE_PENDING" if qa["status"] == "TECHNICAL_PASS" else "BLOCKED",
+              "creative_quality": quality_hint, "status": "EXTERNAL_EVIDENCE_PENDING" if qa["status"] == "TECHNICAL_PASS" else "BLOCKED",
               "publishable": False, "requires": ["external_price_recheck", "independent_rights_review",
               "affiliate_tracking_review", "platform_publication_capability"]}
     report.write_text(json.dumps(result, indent=2), encoding="utf-8")
