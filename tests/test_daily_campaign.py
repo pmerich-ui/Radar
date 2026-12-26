@@ -87,3 +87,20 @@ class DailyCampaignTest(unittest.TestCase):
                 self.assertTrue(image_qa(file))
                 with Image.open(file) as rendered:
                     self.assertEqual(rendered.getpixel((500,800)),(20,120,180))
+
+    def test_image_priority_after_video_and_batch_failure(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root/"ready").mkdir()
+            (root/"ready"/"video.mp4").touch()
+            calls = []
+            def render(*args, **kw):
+                calls.append(kw["kind"])
+                if kw["kind"] == "image":
+                    raise RuntimeError("optional image batch")
+                return {}
+            with patch("src.daily_campaign._run_kind", side_effect=render), patch("src.daily_campaign.run_dual", return_value={"status":"STAGED"}) as handoff:
+                result = run_daily("feed","proof","out",root,state_path=root/"state.json",now=datetime(2026,12,26,12,tzinfo=timezone.utc))
+                self.assertIn("video", calls)
+                self.assertTrue(handoff.call_args.kwargs["prefer_image"])
+                self.assertEqual(result["batch_render_failures"],2)
