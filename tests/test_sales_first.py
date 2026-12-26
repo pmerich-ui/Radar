@@ -69,9 +69,9 @@ class SalesFirst(unittest.TestCase):
         pool = {}
         for i in range(100):
             sample(pool,row(aw_product_id=str(i)),"hour")
-        self.assertEqual(len(pool["42"]),12)
+        self.assertEqual(len(pool["42"]),24)
         save_samples(self.root,pool,"hour")
-        self.assertEqual(len(json.loads((self.root/"awin-photo-candidates.json").read_text())),12)
+        self.assertEqual(len(json.loads((self.root/"awin-photo-candidates.json").read_text())),24)
 
     def test_guide_requires_four_distinct_schedules_not_renders(self):
         state = self.root/"state"
