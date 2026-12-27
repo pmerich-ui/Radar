@@ -401,13 +401,13 @@ def produce(manifest, output):
                   "creative_quality": image_quality, "status": "IMAGE_EVIDENCE_PENDING", "video_status": "PRODUCT_PHOTO_REQUIRED_FOR_VIDEO", "publishable": False}
         report.write_text(json.dumps(result, indent=2), encoding="utf-8")
         return result
+    used_assets = set()
     script = purchase_script(brief, price) if brief.get("video_concept") in ("purchase_check", "product_showcase", "product_showcase_main") else None
     durations = tuple(s["seconds"] for s in script) if script else (3,4,5,3)
     # Four independently composed scenes; no invented product angles.
     import tempfile
     with tempfile.TemporaryDirectory(dir=output) as work:
         frames = []
-        used_assets = set()
         for index, scene in enumerate(("hook","detail","offer","cta")):
             frame = Path(work) / f"{index}.png"
             scene_photo = photo
