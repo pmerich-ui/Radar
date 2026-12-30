@@ -26,6 +26,12 @@ This audit records issues confirmed from the repository, GitHub Actions logs and
 
 **Correction already merged:** PR #139, merge commit `72acc4601a454ce809427d9b4ba8e1fe62e047e3`. The process job now has its own concurrency group, and Buffer delivery can proceed when recovery is skipped rather than failed. Its Quality Gate passed before merge.
 
+### 6. Configured TikTok posting times were not enforced by the Buffer worker
+
+**Evidence:** the channel configuration defined five Europe/Zurich slots, but the live Buffer worker published with `shareNow` and never read those configured times. This meant the schedule was descriptive rather than operational.
+
+**Correction in this branch:** scheduled and workflow-triggered Buffer runs now require the receipt's channel to be inside its configured Swiss local-time window (30-minute tolerance). A durable channel-and-slot claim prevents two different assets from consuming the same slot. Manual dispatch remains available. Regression tests cover CET, CEST, both channels, off-slot rejection and duplicate-slot prevention.
+
 ### 5. Swiss render scheduler ran all six UTC entries as full render windows
 
 **Evidence:** `.github/workflows/three-daily-renders.yml` used one six-hour cron expression and treated any matching event as an enabled render. It did not distinguish CET from CEST, so the six UTC triggers were not reduced to the intended three Swiss local slots.
