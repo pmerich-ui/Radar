@@ -5,6 +5,7 @@ on:
       - 'src/**'
       - 'tests/**'
       - 'agents/**'
+      - '.github/workflows/**'
       - 'config/**'
       - 'src/revenue_quality.py'
       - 'src/production_health.py'
@@ -195,5 +196,5 @@ jobs:
       - name: Run complete repository unit test suite
         run: python -m unittest discover -s tests -v
       - name: Check Python syntax
-        run: python -m compileall -q src/revenue_quality.py daily_report.py
+        run: python -m compileall -q src daily_report.py
 
