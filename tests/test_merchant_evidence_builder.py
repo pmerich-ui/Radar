@@ -61,8 +61,7 @@ class EvidenceBuilderTests(unittest.TestCase):
             writer.writeheader()
             writer.writerow(other)
             writer.writerow(self.row)
-        with patch("src.merchant_evidence_builder.time.sleep"), \\
-             patch("src.awin_image_rights.bind_photo", return_value={
+        with patch("src.merchant_evidence_builder.time.sleep"), patch("src.awin_image_rights.bind_photo", return_value={
                  "photo": "fixture.img", "photo_sha256": "a" * 64,
                  "visual_mode": "awin_feed_photo"}) as bind:
             counts, proofs = collect(self.feed, now=NOW, reader=self.reader,
