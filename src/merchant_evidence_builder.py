@@ -90,7 +90,15 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None, photo_root=
                 diagnostics["duplicate_feed_rows_skipped"] += 1
                 continue
             seen_rows.add(signature)
-            band = (sales_price_rank(row), seasonal_rank(row, now))
+            # Spend the bounded merchant-check budget on exact Awin photo
+            # candidates first, without dropping any valid CHF offer. This is a
+            # priority only: price, delivery, attribution and image rights are
+            # still independently verified below.
+            photo_candidate = bool(photo_root is not None and members
+                and row.get("dealradar_image_source") == "authenticated_awin_datafeed"
+                and str(row.get("merchant_id", "")) in members
+                and row.get("merchant_image_url"))
+            band = (int(not photo_candidate), sales_price_rank(row), seasonal_rank(row, now))
             groups.setdefault(band, {}).setdefault(str(row.get("merchant_id", "")), deque()).append(row)
         checkout = None
         def diversified():
