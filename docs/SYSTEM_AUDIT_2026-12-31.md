@@ -58,7 +58,7 @@ The current renderer requires a rights-supported product photo for the product-a
 The same run showed `AWIN_LEDGER_KEY` absent, so the optional encrypted commission-priority import reported `AWIN_PRIORITY_LOADED=0`. The core offer checks continue, but sales-based merchant ranking cannot load until this GitHub secret is configured. No secret value is included here.
 
 
-### 6. Awin feed diagnostics hid the actionable failure code
+### 7. Awin feed diagnostics hid the actionable failure code
 
 **Evidence:** the 30 December Awin audit marked the feed URL as configured, then the COO feed/selection stage returned only `error_type=ValueError`. That is insufficient to distinguish a known feed-validation error from an unexpected parser or transport failure.
 
