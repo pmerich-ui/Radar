@@ -90,7 +90,16 @@ def collect(feed, *, now=None, reader=read, limit=50, fallback=None, photo_root=
                 diagnostics["duplicate_feed_rows_skipped"] += 1
                 continue
             seen_rows.add(signature)
-            band = (sales_price_rank(row), seasonal_rank(row, now))
+            # Prioritize joined, authenticated Awin product photos within the
+            # bounded live-check budget. This changes order only; all facts and
+            # rights checks below remain mandatory.
+            photo_candidate = bool(
+                photo_root is not None and members
+                and row.get("dealradar_image_source") == "authenticated_awin_datafeed"
+                and str(row.get("merchant_id", "")) in members
+                and row.get("merchant_image_url")
+            )
+            band = (int(not photo_candidate), sales_price_rank(row), seasonal_rank(row, now))
             groups.setdefault(band, {}).setdefault(str(row.get("merchant_id", "")), deque()).append(row)
         checkout = None
         def diversified():
