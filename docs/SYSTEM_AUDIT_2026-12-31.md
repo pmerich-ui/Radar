@@ -58,6 +58,12 @@ The same run showed `AWIN_LEDGER_KEY` absent, so the optional encrypted commissi
 
 **Correction in this branch:** the COO pipeline now exposes only exact, pre-approved Awin error codes. Arbitrary uppercase exception text, URLs, response bodies and credentials are returned as `UNCLASSIFIED`. A regression test verifies that even an uppercase token resembling a secret is not exposed. The underlying feed issue is not yet confirmed or repaired because the feed secret and response body must not be exposed.
 
+### 7. Awin joined-merchant region sorting ignored the API's nested country code
+
+**Evidence:** Awin's official Publisher API returns `primaryRegion` as an object containing `countryCode` and `name`. The fallback parser passed that object to a string cleaner, which discarded it. Consequently, the Swiss-first sort received an empty region for the normal API response.
+
+**Correction in this branch:** the parser now extracts `primaryRegion.countryCode` (falling back to its name) and retains compatibility with string-shaped fixtures. Regression tests verify nested CH/DE regions and Swiss-first ordering. [Awin Publisher API documentation](https://help.awin.com/apidocs/get-program-information).
+
 ## Acceptance criteria still outstanding
 
 1. More than one current Swiss product with exact CHF price, stock, Swiss delivery, valid Awin attribution and authorized product-photo evidence.
