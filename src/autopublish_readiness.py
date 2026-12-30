@@ -30,6 +30,13 @@ def check(config_path: Path = CONFIG, *, now: datetime | None = None) -> dict:
         and len(slots) == 2
         and {slot.get("handle") for slot in slots} == expected_handles
         and all(slot.get("creative_variants") == "distinct" for slot in slots)
+        and all(isinstance(slot.get("local_times"), list) and slot["local_times"]
+                and all(isinstance(t, str) and len(t) == 5 and t[2] == ":" for t in slot["local_times"])
+                for slot in slots)
+        and len({t for slot in slots for t in slot["local_times"]}) ==
+            sum(len(slot["local_times"]) for slot in slots)
+        and sum(len(slot["local_times"]) for slot in slots) ==
+            schedule.get("max_posts_rolling_24h_combined")
         and handles == expected_handles
     )
     ZoneInfo(schedule["timezone"])
