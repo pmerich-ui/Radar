@@ -1,22 +1,8 @@
 {
-  "audit_window": 83270,
-  "last_schedule": "2026-12-30T16:12:34.120351+00:00",
-  "without_new_schedule": 66,
+  "audit_window": 83271,
+  "last_schedule": "2026-12-30T22:18:03.611441+00:00",
+  "without_new_schedule": 67,
   "history": [
-    {
-      "at": "2026-12-25T03:27:21.163357+00:00",
-      "run": "51716482673",
-      "scheduled": false,
-      "event": "workflow_run",
-      "guide": "AFFILIATE_RESEARCH_PRIORITY",
-      "delivery": "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY",
-      "images": 0,
-      "videos": 0,
-      "catalog_sync": true,
-      "gap": true,
-      "affiliate_images_rendered": 0,
-      "affiliate_videos_rendered": 0
-    },
     {
       "at": "2026-12-25T06:07:49.579702+00:00",
       "run": "51736524343",
@@ -960,6 +946,29 @@
       "videos": 0,
       "catalog_sync": true,
       "gap": false,
+      "affiliate_images_rendered": 0,
+      "affiliate_videos_rendered": 0,
+      "v17_advice": {
+        "advisory_only": true,
+        "actions": [
+          "EXPAND_VERIFIED_PHOTO_PRODUCT_DISCOVERY",
+          "KEEP_LOCK_RESEARCH_NEW_DISTINCT_OFFER",
+          "PRIORITIZE_NEW_PRODUCT_RESEARCH",
+          "SALES_EVIDENCE_UNAVAILABLE"
+        ]
+      }
+    },
+    {
+      "at": "2026-12-30T22:18:03.611441+00:00",
+      "run": "52849719153",
+      "scheduled": true,
+      "event": "schedule",
+      "guide": "AFFILIATE_RESEARCH_PRIORITY",
+      "delivery": "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY",
+      "images": 0,
+      "videos": 0,
+      "catalog_sync": true,
+      "gap": true,
       "affiliate_images_rendered": 0,
       "affiliate_videos_rendered": 0,
       "v17_advice": {
