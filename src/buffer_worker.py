@@ -11,6 +11,7 @@ import json
 import os
 import re
 from pathlib import Path
+from zoneinfo import ZoneInfo
 import subprocess
 import tempfile
 from . import buffer_delivery
@@ -37,6 +38,37 @@ KNOWN_COOLDOWN_UNTIL = datetime(2026, 12, 10, 14, 30, tzinfo=timezone.utc)
 # Conservative zero-additional-cost and anti-spam guard. Publication remains
 # subject to stricter TikTok or Buffer provider limits and cooldown responses.
 MAX_CLAIMS_ROLLING_24H = 5
+CHANNEL_CONFIG = Path(__file__).resolve().parents[1] / "config/tiktok_channels.json"
+PUBLISH_SLOT_TOLERANCE_MINUTES = 30
+
+
+def publication_slot_id(target, now=None):
+    """Return the configured Swiss local slot ID, or None outside a slot."""
+    if target not in TARGET_CHANNELS:
+        return None
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        return None
+    try:
+        config = json.loads(CHANNEL_CONFIG.read_text(encoding="utf-8"))
+        schedule = config["schedule"]
+        zone = ZoneInfo(schedule["timezone"])
+        if schedule["timezone"] != "Europe/Zurich":
+            return None
+        channel = next(x for x in schedule["channels"] if x.get("handle") == target)
+        slots = channel["local_times"]
+        local = now.astimezone(zone)
+        minute = local.hour * 60 + local.minute
+        for value in slots:
+            hour_text, minute_text = value.split(":", 1)
+            hour, minute_part = int(hour_text), int(minute_text)
+            if not (0 <= hour <= 23 and 0 <= minute_part <= 59):
+                return None
+            if abs(minute - (hour * 60 + minute_part)) <= PUBLISH_SLOT_TOLERANCE_MINUTES:
+                return f"{target}:{local.date().isoformat()}:{value}"
+    except (OSError, ValueError, KeyError, TypeError, StopIteration):
+        return None
+    return None
 
 
 def active_claims(root, now=None):
@@ -61,7 +93,18 @@ def active_claims(root, now=None):
             if entry["sha256"] in seen:
                 raise ValueError("DUPLICATE_PUBLICATION_CLAIM")
             seen.add(entry["sha256"])
-            valid.append({"sha256": entry["sha256"], "at": timestamp.isoformat()})
+            claim = {"sha256": entry["sha256"], "at": timestamp.isoformat()}
+            handle = entry.get("channel_handle")
+            slot_id = entry.get("slot_id")
+            if handle is not None:
+                if handle not in TARGET_CHANNELS:
+                    raise ValueError("INVALID_PUBLICATION_CHANNEL")
+                claim["channel_handle"] = handle
+            if slot_id is not None:
+                if handle not in TARGET_CHANNELS or not isinstance(slot_id, str) or not slot_id.startswith(handle + ":"):
+                    raise ValueError("INVALID_PUBLICATION_SLOT")
+                claim["slot_id"] = slot_id
+            valid.append(claim)
     if len(valid) > MAX_CLAIMS_ROLLING_24H:
         raise ValueError("PUBLICATION_BUDGET_EXCEEDED")
     return valid
@@ -117,7 +160,7 @@ def git(root, *args):
                           capture_output=True, text=True, timeout=60)
 
 
-def persist(root, marker, status, digest, delivery=None):
+def persist(root, marker, status, digest, delivery=None, *, target=None, slot_id=None):
     marker.parent.mkdir(parents=True, exist_ok=True)
     budget_path = root / "state/buffer-publication-budget.json"
     if status == "CLAIMED":
@@ -126,7 +169,16 @@ def persist(root, marker, status, digest, delivery=None):
             raise ValueError("PUBLICATION_BUDGET_EXCEEDED")
         if not re.fullmatch(r"[a-f0-9]{64}", digest):
             raise ValueError("INVALID_PUBLICATION_HASH")
-        active.append({"sha256": digest, "at": datetime.now(timezone.utc).isoformat()})
+        claim = {"sha256": digest, "at": datetime.now(timezone.utc).isoformat()}
+        if target is not None:
+            if target not in TARGET_CHANNELS:
+                raise ValueError("INVALID_PUBLICATION_CHANNEL")
+            claim["channel_handle"] = target
+        if slot_id is not None:
+            if target not in TARGET_CHANNELS or not isinstance(slot_id, str) or not slot_id.startswith(target + ":"):
+                raise ValueError("INVALID_PUBLICATION_SLOT")
+            claim["slot_id"] = slot_id
+        active.append(claim)
         budget_path.parent.mkdir(parents=True, exist_ok=True)
         if not budget_path.resolve().is_relative_to(root):
             raise ValueError("INVALID_BUDGET_PATH")
@@ -212,8 +264,17 @@ def run(root):
             return "COOLDOWN_STATE_INVALID"
     if datetime.now(timezone.utc) < KNOWN_COOLDOWN_UNTIL:
         return "TIKTOK_PROVIDER_COOLDOWN"
+    event = os.getenv("GITHUB_EVENT_NAME", "")
+    slot_id = None
+    if event in {"schedule", "workflow_run"}:
+        slot_id = publication_slot_id(target)
+        if slot_id is None:
+            return "OUTSIDE_PUBLISHING_SLOT"
     try:
-        if len(active_claims(root)) >= MAX_CLAIMS_ROLLING_24H:
+        claims = active_claims(root)
+        if slot_id and any(claim.get("slot_id") == slot_id for claim in claims):
+            return "PUBLISHING_SLOT_ALREADY_USED"
+        if len(claims) >= MAX_CLAIMS_ROLLING_24H:
             return "PUBLICATION_ROLLING_LIMIT"
     except (ValueError, TypeError, OSError):
         return "BUDGET_STATE_UNVERIFIED"
@@ -225,7 +286,7 @@ def run(root):
         return "PROVIDER_HISTORY_UNVERIFIED"
     # Non-force push is the durable lock. Concurrent workers must not call
     # Buffer if the remote branch moved or a previous attempt already exists.
-    persist(root,marker,"CLAIMED",digest)
+    persist(root,marker,"CLAIMED",digest,target=target,slot_id=slot_id)
     result = None
     try:
         with tempfile.TemporaryDirectory() as tmp:
