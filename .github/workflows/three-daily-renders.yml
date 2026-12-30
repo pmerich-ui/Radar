@@ -53,6 +53,7 @@ jobs:
             echo "RENDER_GATE=SKIPPED_NO_RENDER; workflow success is not video success"
           fi
       - name: Install tools
+        timeout-minutes: 5
         if: steps.gate.outputs.enabled == 'true'
         run: |
           bash scripts/ensure_media.sh
