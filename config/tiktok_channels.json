@@ -47,12 +47,21 @@
       {
         "handle": "erco227",
         "priority": 1,
-        "creative_variants": "distinct"
+        "creative_variants": "distinct",
+        "local_times": [
+          "08:00",
+          "13:00",
+          "19:00"
+        ]
       },
       {
         "handle": "dy3ko4nveu0o",
         "priority": 2,
-        "creative_variants": "distinct"
+        "creative_variants": "distinct",
+        "local_times": [
+          "10:00",
+          "15:00"
+        ]
       }
     ]
   }
