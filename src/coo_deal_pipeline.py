@@ -34,8 +34,13 @@ def run(root):
         if audit.get("status") != "COMPLETED":
             result.update(status="BLOCKED", reason="AWIN_AUDIT_FAILED")
     except Exception as exc:
+        # Surface only a bounded internal reason token. Never log exception
+        # messages, URLs, response bodies or credentials from the feed endpoint.
+        import re
+        token = str(exc)
+        safe_code = token if re.fullmatch(r"[A-Z0-9_]{1,80}", token) else "UNCLASSIFIED"
         result.update(status="BLOCKED", reason="AWIN_FETCH_OR_SELECTION_FAILED",
-                      error_type=type(exc).__name__)
+                      error_type=type(exc).__name__, error_code=safe_code)
     return result
 
 def main():
