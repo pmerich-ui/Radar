@@ -16,7 +16,7 @@ class ProductionHealthRegressionTests(unittest.TestCase):
         runner = Path(tmp.name) / "runner"
         (root / "state").mkdir(parents=True)
         runner.mkdir()
-        (root / "catalog-synced.flag").touch()
+        (runner / "catalog-synced.flag").touch()
         (runner / "media-result.json").write_text('{"images_rendered":0}')
         (runner / "delivery-result.json").write_text('{"status":"NO_APPROVED_MEDIA"}')
         (root / "state/hourly-health.json").write_text(json.dumps({
