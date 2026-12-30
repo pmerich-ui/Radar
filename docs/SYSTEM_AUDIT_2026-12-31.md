@@ -64,6 +64,12 @@ The same run showed `AWIN_LEDGER_KEY` absent, so the optional encrypted commissi
 
 **Correction in this branch:** the parser now extracts `primaryRegion.countryCode` (falling back to its name) and retains compatibility with string-shaped fixtures. Regression tests verify nested CH/DE regions and Swiss-first ordering. [Awin Publisher API documentation](https://help.awin.com/apidocs/get-program-information).
 
+### 8. Channel schedule exceeded the existing Buffer rolling publication limit
+
+**Evidence:** the operating note specified three daily posts on each channel (six total), while `src/buffer_worker.py` enforces a combined maximum of five claims per rolling 24 hours. The earlier readiness check validated only channel count and could not detect a schedule/budget mismatch.
+
+**Correction in this branch:** the explicit Swiss schedule is now three primary-channel slots (08:00, 13:00, 19:00) and two secondary-channel slots (10:00, 15:00), exactly matching the existing five-post budget. Readiness rejects missing, malformed, duplicate or over-budget local times. The operating note now records why the 21:00 secondary slot remains disabled.
+
 ## Acceptance criteria still outstanding
 
 1. More than one current Swiss product with exact CHF price, stock, Swiss delivery, valid Awin attribution and authorized product-photo evidence.
