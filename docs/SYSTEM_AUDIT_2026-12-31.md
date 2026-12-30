@@ -16,7 +16,13 @@ This audit records issues confirmed from the repository, GitHub Actions logs and
 
 **Correction in this branch:** the configuration now matches the two Buffer channel IDs already used by `src/buffer_worker.py`, records the 30 December verification timestamp, identifies `@erco227` as primary, requires distinct creative variants, and reflects the existing combined five-claim rolling limit. Readiness now checks the configured IDs against the worker mapping and rejects stale evidence. This is a readiness/configuration repair, not a claim that this commit uploaded a new post.
 
-### 3. Buffer workflow could skip delivery when its recovery dependency was skipped
+### 3. Legacy second-channel adapter could repost the same asset
+
+**Evidence:** `src/buffer_second_channel.py` implemented a second Buffer mutation using the exact same ready-media hash after a primary delivery. That contradicts the required channel-specific creative variants. The current production workflow does not call this adapter, but it remained callable.
+
+**Correction in this branch:** the legacy adapter now returns `SECONDARY_DISTINCT_CREATIVE_REQUIRED` without making a provider call. Both channel variants continue to be produced by the existing `verified_product_media` flow and published one at a time by `buffer_worker`.
+
+### 4. Buffer workflow could skip delivery when its recovery dependency was skipped
 
 **Correction already merged:** PR #139, merge commit `72acc4601a454ce809427d9b4ba8e1fe62e047e3`. The process job now has its own concurrency group, and Buffer delivery can proceed when recovery is skipped rather than failed. Its Quality Gate passed before merge.
 
