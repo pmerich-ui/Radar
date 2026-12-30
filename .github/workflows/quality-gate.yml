@@ -9,6 +9,9 @@ on:
       - 'src/autopublish_readiness.py'
       - 'tests/test_autopublish_readiness.py'
       - 'config/tiktok_channels.json'
+      - 'src/swiss_schedule.py'
+      - 'tests/test_swiss_schedule.py'
+      - '.github/workflows/three-daily-renders.yml'
       - 'src/sales_first.py'
       - 'src/conversion_optimizer.py'
       - 'tests/test_conversion_optimizer.py'
@@ -141,6 +144,8 @@ jobs:
           python -m unittest discover -s tests -p 'test_publication_evidence_store.py' -v
       - name: Test provider failover, zero-cost checks and handoff
         run: python -m unittest discover -s tests -p 'test_video_provider*.py' -v
+      - name: Verify Swiss local render schedule across CET and CEST
+        run: python -m unittest discover -s tests -p 'test_swiss_schedule.py' -v
       - name: Verify Buffer dual-channel readiness and distinct creative routing
         run: python -m unittest discover -s tests -p 'test_autopublish_readiness.py' -v
       - name: Test production health schedule accounting and recovery
