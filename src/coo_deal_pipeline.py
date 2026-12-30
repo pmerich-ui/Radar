@@ -9,6 +9,13 @@ from .awin_feed_fetch import download_and_audit
 from .coo_deal_discovery import scan
 from .advertising_director import build_brief
 
+SAFE_AWIN_ERROR_CODES = {
+    "AWIN_FEED_URL_INVALID", "AWIN_HTTP_NOT_OK", "AWIN_COMPRESSED_TOO_LARGE",
+    "AWIN_EMPTY_DOWNLOAD", "AWIN_UNCOMPRESSED_TOO_LARGE", "AWIN_INVALID_GZIP",
+    "AWIN_FEED_UNAVAILABLE", "AWIN_FEED_TOO_LARGE", "AWIN_FEED_INVALID",
+    "AWIN_AUDIT_FAILED",
+}
+
 def run(root):
     root = Path(root)
     result = {"status": "BLOCKED", "reason": "AWIN_FEED_URL_NOT_CONFIGURED",
@@ -36,9 +43,8 @@ def run(root):
     except Exception as exc:
         # Surface only a bounded internal reason token. Never log exception
         # messages, URLs, response bodies or credentials from the feed endpoint.
-        import re
         token = str(exc)
-        safe_code = token if re.fullmatch(r"[A-Z0-9_]{1,80}", token) else "UNCLASSIFIED"
+        safe_code = token if token in SAFE_AWIN_ERROR_CODES else "UNCLASSIFIED"
         result.update(status="BLOCKED", reason="AWIN_FETCH_OR_SELECTION_FAILED",
                       error_type=type(exc).__name__, error_code=safe_code)
     return result
