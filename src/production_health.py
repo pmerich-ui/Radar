@@ -4,7 +4,7 @@ import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from .buffer_worker import git
+from .buffer_worker import git, publication_slot_id, TARGET_CHANNELS
 
 
 def record(root, now):
@@ -33,25 +33,42 @@ def record(root, now):
     except (OSError, ValueError, AttributeError, TypeError):
         pass
     event = os.environ.get("GITHUB_EVENT_NAME")
-    scheduled = event == "schedule"
-    # Only the hourly schedule is a scheduled production interval. A workflow_run
-    # is a follow-up trigger from another workflow, not another scheduled slot.
-    # Counting it as idle inflated the counter (67 in the 30 Dec production state)
-    # and made the 24-idle-run failure threshold fire prematurely.
+    status = delivery.get("status", "MISSING")
+    non_slot_statuses = {"OUTSIDE_PUBLISHING_SLOT", "PUBLISHING_SLOT_ALREADY_USED"}
+
+    def is_configured_slot(value):
+        try:
+            stamp = value if isinstance(value, datetime) else datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            return stamp.tzinfo is not None and any(
+                publication_slot_id(handle, stamp) is not None for handle in TARGET_CHANNELS
+            )
+        except (TypeError, ValueError):
+            return False
+
+    # A GitHub hourly cron event is not automatically a publishing slot.
+    # Count only actual Europe/Zurich slot windows; workflow_run follow-ups
+    # never inflate the idle counter.
+    scheduled = (
+        event == "schedule"
+        and status not in non_slot_statuses
+        and is_configured_slot(now)
+    )
     guide = read("guide-result.json").get("status")
     last = state.get("last_schedule")
     gap = bool(scheduled and last and
                (now - datetime.fromisoformat(last)).total_seconds() > 7200)
-    status = delivery.get("status", "MISSING")
-    # Rebuild the consecutive idle-schedule count from durable event history.
-    # The old stored counter included workflow_run events and had drifted to 67.
-    # Ignore non-schedule events and stop at the most recent successful schedule.
+
+    # Rebuild the consecutive idle count from actual configured slot times.
+    # Ignore old off-slot hourly runs and workflow_run follow-ups. Any successful
+    # delivery resets the counter, regardless of which workflow event delivered it.
     trailing_idle = 0
     for previous in reversed(state.get("history", [])):
-        if previous.get("scheduled") is not True:
-            continue
         if previous.get("delivery") == "SCHEDULED":
             break
+        if previous.get("event") != "schedule" or not is_configured_slot(previous.get("at")):
+            continue
+        if previous.get("delivery") in non_slot_statuses:
+            continue
         trailing_idle += 1
     empty = 0 if status == "SCHEDULED" else trailing_idle + int(scheduled)
     item = dict(at=now.isoformat(), run=os.environ["GITHUB_RUN_ID"], scheduled=scheduled,
