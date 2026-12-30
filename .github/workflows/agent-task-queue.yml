@@ -160,7 +160,7 @@ jobs:
   buffer-delivery:
     needs: recovery
     if: >-
-      !cancelled() && github.ref == 'refs/heads/main' &&
+      !failure() && !cancelled() && github.ref == 'refs/heads/main' &&
       (github.event_name == 'schedule' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' && needs.recovery.outputs.due == 'true'))
     runs-on: ubuntu-latest
