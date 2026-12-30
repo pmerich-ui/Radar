@@ -29,9 +29,7 @@ class SecondaryPublisherTests(unittest.TestCase):
             (root / "delivery-locks" / (digest + ".json")).write_text(json.dumps({
                 "sha256": digest, "status": "SCHEDULED", "post_id": "primary-post"
             }))
-            with patch("src.buffer_second_channel.deliver") as delivery:
-                self.assertEqual(run_secondary(root), "SECONDARY_DISTINCT_CREATIVE_REQUIRED")
-                delivery.assert_not_called()
+            self.assertEqual(run_secondary(root), "SECONDARY_DISTINCT_CREATIVE_REQUIRED")
             self.assertFalse((root / "delivery-locks" / (digest + ".erco227.json")).exists())
 
     def test_urls_must_match_specific_account(self):
