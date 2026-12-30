@@ -34,13 +34,17 @@ def record(root, now):
         pass
     event = os.environ.get("GITHUB_EVENT_NAME")
     scheduled = event == "schedule"
-    automatic = scheduled or event == "workflow_run"
+    # Only the hourly schedule is a scheduled production interval. A workflow_run
+    # is a follow-up trigger from another workflow, not another scheduled slot.
+    # Counting it as idle inflated the counter (67 in the 30 Dec production state)
+    # and made the 24-idle-run failure threshold fire prematurely.
+    automatic = scheduled
     guide = read("guide-result.json").get("status")
-    prior = state.get("history", [])
     last = state.get("last_schedule")
-    gap = automatic and prior and (now - datetime.fromisoformat(prior[-1]["at"])).total_seconds() > 7200
+    gap = bool(scheduled and last and
+               (now - datetime.fromisoformat(last)).total_seconds() > 7200)
     status = delivery.get("status", "MISSING")
-    empty = 0 if status == "SCHEDULED" else state.get("without_new_schedule", 0) + int(automatic)
+    empty = 0 if status == "SCHEDULED" else state.get("without_new_schedule", 0) + int(scheduled)
     item = dict(at=now.isoformat(), run=os.environ["GITHUB_RUN_ID"], scheduled=scheduled,
                 event=event, guide=guide, delivery=status, images=media.get("images_rendered"),
                 videos=(media.get("videos_rendered") or 0) + int(guide == "STAGED"),
