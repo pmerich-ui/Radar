@@ -24,6 +24,9 @@ class AutoPublishReadinessTests(unittest.TestCase):
         self.assertTrue(result["ready"], result["blockers"])
         self.assertTrue(result["schedule_valid"])
         self.assertEqual(result["max_posts_rolling_24h_combined"], 5)
+        slots = {x["handle"]: x["local_times"] for x in self.config["schedule"]["channels"]}
+        self.assertEqual(slots["erco227"], ["08:00", "13:00", "19:00"])
+        self.assertEqual(slots["dy3ko4nveu0o"], ["10:00", "15:00"])
         self.assertFalse(result["publication_attempted"])
         self.assertTrue(result["channels"]["erco227"]["upload_end_to_end_tested"])
         self.assertTrue(result["channels"]["dy3ko4nveu0o"]["upload_end_to_end_tested"])
@@ -48,6 +51,18 @@ class AutoPublishReadinessTests(unittest.TestCase):
         result = self.evaluate(config)
         self.assertFalse(result["schedule_valid"])
         self.assertIn("INVALID_SCHEDULE_OR_CHANNEL_MAPPING", result["blockers"])
+
+    def test_missing_local_times_is_rejected(self):
+        config = copy.deepcopy(self.config)
+        config["schedule"]["channels"][1]["local_times"] = []
+        result = self.evaluate(config)
+        self.assertFalse(result["schedule_valid"])
+
+    def test_schedule_cannot_exceed_or_underfill_budget(self):
+        config = copy.deepcopy(self.config)
+        config["schedule"]["channels"][1]["local_times"].append("21:00")
+        result = self.evaluate(config)
+        self.assertFalse(result["schedule_valid"])
 
     def test_more_than_worker_budget_is_rejected(self):
         config = copy.deepcopy(self.config)
