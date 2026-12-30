@@ -7,6 +7,7 @@ on:
       - 'agents/**'
       - '.github/workflows/**'
       - 'config/**'
+      - 'scripts/**'
       - 'src/revenue_quality.py'
       - 'src/production_health.py'
       - 'tests/test_production_health_regressions.py'
