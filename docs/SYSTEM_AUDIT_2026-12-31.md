@@ -64,13 +64,13 @@ The same run showed `AWIN_LEDGER_KEY` absent, so the optional encrypted commissi
 
 **Correction in this branch:** the COO pipeline now exposes only exact, pre-approved Awin error codes. Arbitrary uppercase exception text, URLs, response bodies and credentials are returned as `UNCLASSIFIED`. A regression test verifies that even an uppercase token resembling a secret is not exposed. The underlying feed issue is not yet confirmed or repaired because the feed secret and response body must not be exposed.
 
-### 7. Awin joined-merchant region sorting ignored the API's nested country code
+### 8. Awin joined-merchant region sorting ignored the API's nested country code
 
 **Evidence:** Awin's official Publisher API returns `primaryRegion` as an object containing `countryCode` and `name`. The fallback parser passed that object to a string cleaner, which discarded it. Consequently, the Swiss-first sort received an empty region for the normal API response.
 
 **Correction in this branch:** the parser now extracts `primaryRegion.countryCode` (falling back to its name) and retains compatibility with string-shaped fixtures. Regression tests verify nested CH/DE regions and Swiss-first ordering. [Awin Publisher API documentation](https://help.awin.com/apidocs/get-program-information).
 
-### 8. Channel schedule exceeded the existing Buffer rolling publication limit
+### 9. Channel schedule exceeded the existing Buffer rolling publication limit
 
 **Evidence:** the operating note specified three daily posts on each channel (six total), while `src/buffer_worker.py` enforces a combined maximum of five claims per rolling 24 hours. The earlier readiness check validated only channel count and could not detect a schedule/budget mismatch.
 
