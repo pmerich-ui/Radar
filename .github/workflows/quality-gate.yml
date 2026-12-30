@@ -3,6 +3,11 @@ on:
   push:
     paths:
       - 'src/revenue_quality.py'
+      - 'src/production_health.py'
+      - 'tests/test_operating_repairs.py'
+      - 'src/autopublish_readiness.py'
+      - 'tests/test_autopublish_readiness.py'
+      - 'config/tiktok_channels.json'
       - 'src/sales_first.py'
       - 'src/conversion_optimizer.py'
       - 'tests/test_conversion_optimizer.py'
