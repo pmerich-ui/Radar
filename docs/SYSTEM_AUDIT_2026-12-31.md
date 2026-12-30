@@ -52,17 +52,11 @@ The current renderer requires a rights-supported product photo for the product-a
 The same run showed `AWIN_LEDGER_KEY` absent, so the optional encrypted commission-priority import reported `AWIN_PRIORITY_LOADED=0`. The core offer checks continue, but sales-based merchant ranking cannot load until this GitHub secret is configured. No secret value is included here.
 
 
-### 4. Production-health telemetry was turning a supply shortage into a failed publisher workflow
+### 6. Awin feed diagnostics hid the actionable failure code
 
-**Evidence:** repeated scheduled runs exited with `Production evidence missing or 24 idle runs`. The old persisted counter was 67 because it included non-scheduled follow-up runs. The code also treated a long run of no eligible products as a fatal CI error, even when telemetry was complete.
+**Evidence:** the 30 December Awin audit marked the feed URL as configured, then the COO feed/selection stage returned only `error_type=ValueError`. That is insufficient to distinguish a known feed-validation error from an unexpected parser or transport failure.
 
-**Correction in this branch:** rebuild the idle count from actual scheduled events in the durable 48-event history, ignore workflow follow-ups, and report 24 idle scheduled runs as a warning requiring product-supply intervention. Missing catalog/media/delivery telemetry remains fatal. Regression tests cover counter repair, workflow-run exclusion, and schedule-gap detection.
-
-### 5. Awin feed diagnostics hid the actionable failure code
-
-**Evidence:** the 30 December Awin audit marked the feed URL as configured, then the COO feed/selection stage returned only `error_type=ValueError`. That is insufficient to distinguish a malformed feed, a feed audit error or a candidate-selection problem.
-
-**Correction in this branch:** the COO pipeline now emits only a strictly allowlisted-format internal error token (uppercase letters, digits and underscores), never an exception message, URL, response body or credential. The next scheduled audit will reveal the safe failure code. The underlying feed issue is not yet confirmed or repaired because the feed secret and response body must not be exposed.
+**Correction in this branch:** the COO pipeline now exposes only exact, pre-approved Awin error codes. Arbitrary uppercase exception text, URLs, response bodies and credentials are returned as `UNCLASSIFIED`. A regression test verifies that even an uppercase token resembling a secret is not exposed. The underlying feed issue is not yet confirmed or repaired because the feed secret and response body must not be exposed.
 
 ## Acceptance criteria still outstanding
 
