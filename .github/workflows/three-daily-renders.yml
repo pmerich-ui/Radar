@@ -1,7 +1,12 @@
 name: DealRadar Three Daily Renders
 on:
   schedule:
-    - cron: '0 7,8,12,13,18,19 * * *'
+    - cron: '0 6 * * *'   # CEST 08:00 Europe/Zurich
+    - cron: '0 7 * * *'   # CET 08:00 Europe/Zurich
+    - cron: '0 11 * * *'  # CEST 13:00 Europe/Zurich
+    - cron: '0 12 * * *'  # CET 13:00 Europe/Zurich
+    - cron: '0 17 * * *'  # CEST 19:00 Europe/Zurich
+    - cron: '0 18 * * *'  # CET 19:00 Europe/Zurich
   workflow_dispatch:
 permissions:
   contents: write
@@ -26,11 +31,14 @@ jobs:
           python - <<'PY'
           import datetime, os
           from zoneinfo import ZoneInfo
+          from src.swiss_schedule import render_enabled, scheduled_local_hour
           now = datetime.datetime.now(ZoneInfo('Europe/Zurich'))
-          enabled = os.environ['EVENT_NAME'] == 'workflow_dispatch' or (os.environ.get('SCHEDULE') in ('0 7,8,12,13,18,19 * * *',))
+          schedule = os.environ.get('SCHEDULE')
+          enabled = render_enabled(os.environ['EVENT_NAME'], schedule, now)
+          local_slot = scheduled_local_hour(schedule, now)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
-              f.write('enabled=' + str(enabled).lower() + '\n')
-          print(now.isoformat(), enabled)
+              f.write('enabled=' + str(enabled).lower() + '\\n')
+          print(now.isoformat(), 'LOCAL_RENDER_SLOT=' + str(local_slot), enabled)
           PY
       - name: Record schedule decision in job summary
         if: always()
