@@ -37,7 +37,7 @@ jobs:
           enabled = render_enabled(os.environ['EVENT_NAME'], schedule, now)
           local_slot = scheduled_local_hour(schedule, now)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
-              f.write('enabled=' + str(enabled).lower() + '\\n')
+              f.write('enabled=' + str(enabled).lower() + '\n')
           print(now.isoformat(), 'LOCAL_RENDER_SLOT=' + str(local_slot), enabled)
           PY
       - name: Record schedule decision in job summary
