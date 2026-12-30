@@ -1,6 +1,6 @@
 # DealRadar Schweiz — autonomous operations mandate
 
-Goal: generate three original, rights-cleared 9:16 short videos daily, and publish to @erco227 at 08:00, 13:00, 19:00 and @dy3ko4nveu0o at 10:00, 15:00, 21:00 Europe/Zurich, tracking each channel separately. Zero new paid subscriptions without explicit approval.
+Goal: generate three original, rights-cleared 9:16 short videos daily, and publish distinct creatives to @erco227 at 08:00, 13:00, 19:00 and @dy3ko4nveu0o at 10:00, 15:00 Europe/Zurich, tracking each channel separately. The existing Buffer worker enforces a combined rolling limit of five posts per 24 hours; the 21:00 secondary slot remains disabled unless that limit is deliberately revised and tested. Zero new paid subscriptions without explicit approval.
 
 ## Execution order
 1. Inspect existing GitHub, Render, Val Town, Metricool, and TikTok/Buffer connections and actual video artifacts.
