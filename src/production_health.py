@@ -38,7 +38,6 @@ def record(root, now):
     # is a follow-up trigger from another workflow, not another scheduled slot.
     # Counting it as idle inflated the counter (67 in the 30 Dec production state)
     # and made the 24-idle-run failure threshold fire prematurely.
-    automatic = scheduled
     guide = read("guide-result.json").get("status")
     last = state.get("last_schedule")
     gap = bool(scheduled and last and
