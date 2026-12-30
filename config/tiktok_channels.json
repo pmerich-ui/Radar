@@ -1,57 +1,59 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "channels": [
     {
-      "handle": "dy3ko4nveu0o",
-      "role": "existing_metricool_channel",
-      "metricool_brand_id": 7820933,
-      "connected_via_metricool": true,
-      "publishing_provider": "metricool",
-      "provider_verified_readonly": true
+      "handle": "erco227",
+      "role": "priority_channel",
+      "priority": 1,
+      "publishing_provider": "buffer",
+      "buffer_organization_id": "6aeccbd04fd516ebbbb34ca0",
+      "buffer_channel_id": "6aeccdabe29c69a17173a06c",
+      "api_authorized": true,
+      "upload_end_to_end_tested": true,
+      "verified_public_urls": 2,
+      "last_verified_at": "2026-12-30T22:18:03+00:00",
+      "verification_source": "Buffer status and public TikTok URL readback; workflow run 52849719153"
     },
     {
-      "handle": "erco227",
-      "role": "priority_channel_pending_authorization",
-      "followers_observed": 919,
-      "followers_observed_at": "2026-11-05",
-      "connected_via_metricool": false,
-      "api_authorized": false,
-      "publishing_provider": "metricool_pending_account_connection",
-      "buffer_api_required": false
+      "handle": "dy3ko4nveu0o",
+      "role": "secondary_channel",
+      "priority": 2,
+      "publishing_provider": "buffer",
+      "buffer_organization_id": "6aeccbd04fd516ebbbb34ca0",
+      "buffer_channel_id": "6b165be45ead0a865d40cec8",
+      "api_authorized": true,
+      "upload_end_to_end_tested": true,
+      "verified_public_urls": 3,
+      "last_verified_at": "2026-12-30T22:18:03+00:00",
+      "verification_source": "Buffer status and public TikTok URL readback; workflow run 52849719153"
     }
   ],
   "publication": {
-    "enabled": false,
-    "approval_required": true,
-    "reason": "Metricool connected and verified for dy3ko4nveu0o; erco227 must first be connected to Metricool; media delivery and end-to-end publication remain unverified",
-    "provider": "metricool"
+    "enabled": true,
+    "approval_required": false,
+    "provider": "buffer",
+    "policy": "Only independently verified product facts, affiliate attribution, image rights, disclosure and technical QA may be staged; the existing serialized worker remains the sole publisher."
   },
   "tracking": {
-    "per_channel_utm_source": true,
+    "per_channel_awin_clickref": true,
     "clicks_are_not_revenue": true
   },
   "schedule": {
     "timezone": "Europe/Zurich",
-    "same_video_two_channels": true,
-    "posts_per_channel_per_day": 3,
+    "mode": "existing_hourly_serial_worker",
+    "same_video_two_channels": false,
+    "max_posts_rolling_24h_combined": 5,
     "channels": [
       {
         "handle": "erco227",
-        "local_times": [
-          "08:00",
-          "13:00",
-          "19:00"
-        ]
+        "priority": 1,
+        "creative_variants": "distinct"
       },
       {
         "handle": "dy3ko4nveu0o",
-        "local_times": [
-          "10:00",
-          "15:00",
-          "21:00"
-        ]
+        "priority": 2,
+        "creative_variants": "distinct"
       }
-    ],
-    "status": "blocked_pending_second_channel_and_media_delivery"
+    ]
   }
 }
