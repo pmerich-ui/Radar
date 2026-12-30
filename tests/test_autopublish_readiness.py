@@ -64,6 +64,12 @@ class AutoPublishReadinessTests(unittest.TestCase):
         result = self.evaluate(config)
         self.assertFalse(result["schedule_valid"])
 
+    def test_invalid_local_time_is_rejected(self):
+        config = copy.deepcopy(self.config)
+        config["schedule"]["channels"][0]["local_times"][0] = "25:75"
+        result = self.evaluate(config)
+        self.assertFalse(result["schedule_valid"])
+
     def test_more_than_worker_budget_is_rejected(self):
         config = copy.deepcopy(self.config)
         config["schedule"]["max_posts_rolling_24h_combined"] = 6
