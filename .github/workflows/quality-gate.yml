@@ -95,6 +95,9 @@ on:
       - '.github/workflows/quality-gate.yml'
   pull_request:
   workflow_dispatch:
+concurrency:
+  group: dealradar-quality-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
