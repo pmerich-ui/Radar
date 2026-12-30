@@ -32,7 +32,7 @@ def check(config_path: Path = CONFIG, *, now: datetime | None = None) -> dict:
         and {slot.get("handle") for slot in slots} == expected_handles
         and all(slot.get("creative_variants") == "distinct" for slot in slots)
         and all(isinstance(slot.get("local_times"), list) and slot["local_times"]
-                and all(isinstance(t, str) and re.fullmatch(r"(?:[01]\\d|2[0-3]):[0-5]\\d", t) for t in slot["local_times"])
+                and all(isinstance(t, str) and re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", t) for t in slot["local_times"])
                 for slot in slots)
         and len({t for slot in slots for t in slot["local_times"]}) ==
             sum(len(slot["local_times"]) for slot in slots)
