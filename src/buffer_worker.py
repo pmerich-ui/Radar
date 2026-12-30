@@ -66,7 +66,7 @@ def publication_slot_id(target, now=None):
                 return None
             if abs(minute - (hour * 60 + minute_part)) <= PUBLISH_SLOT_TOLERANCE_MINUTES:
                 return f"{target}:{local.date().isoformat()}:{value}"
-    except (OSError, ValueError, KeyError, TypeError, StopIteration):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration):
         return None
     return None
 
