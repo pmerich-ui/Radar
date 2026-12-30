@@ -90,7 +90,7 @@ def record(root, now):
         item["v17_advice"] = diagnose(media, status, item["catalog_sync"], empty)
     except Exception:
         pass
-    state.update(last_schedule=now.isoformat() if scheduled else last,
+    state.update(last_schedule=now.isoformat() if scheduled or status == "SCHEDULED" else last,
                  without_new_schedule=empty, history=(state.get("history", [])+[item])[-48:])
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(state, indent=2)+"\n")
