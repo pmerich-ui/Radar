@@ -315,7 +315,8 @@ if __name__ == "__main__":
         primary_status = run(args.media_checkout)
         print(json.dumps({"status": primary_status}))
         if primary_status not in {"SCHEDULED", "NO_APPROVED_MEDIA", "EXISTING_DELIVERY_LOCK_RECONCILE_ONLY",
-                                  "PUBLICATION_ROLLING_LIMIT", "TIKTOK_PROVIDER_COOLDOWN"}:
+                                  "PUBLICATION_ROLLING_LIMIT", "TIKTOK_PROVIDER_COOLDOWN",
+                                  "OUTSIDE_PUBLISHING_SLOT", "PUBLISHING_SLOT_ALREADY_USED"}:
             raise SystemExit(2)
     except Exception as exc:
         print(json.dumps({"status":"BLOCKED","error_type":type(exc).__name__}))
