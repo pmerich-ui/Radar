@@ -69,11 +69,11 @@ on:
     - cron: '17 * * * *'
 permissions:
   contents: write
-concurrency:
-  group: dealradar-agent-queue-${{ github.event_name == 'workflow_run' && 'recovery' || 'normal' }}
-  cancel-in-progress: false
 jobs:
   process:
+    concurrency:
+      group: dealradar-agent-queue-process
+      cancel-in-progress: false
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -160,7 +160,7 @@ jobs:
   buffer-delivery:
     needs: recovery
     if: >-
-      !cancelled() && github.ref == 'refs/heads/main' &&
+      !failure() && !cancelled() && github.ref == 'refs/heads/main' &&
       (github.event_name == 'schedule' || github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' && needs.recovery.outputs.due == 'true'))
     runs-on: ubuntu-latest
