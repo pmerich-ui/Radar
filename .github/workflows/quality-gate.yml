@@ -4,6 +4,7 @@ on:
     paths:
       - 'src/revenue_quality.py'
       - 'src/production_health.py'
+      - 'tests/test_production_health_regressions.py'
       - 'tests/test_operating_repairs.py'
       - 'src/autopublish_readiness.py'
       - 'tests/test_autopublish_readiness.py'
@@ -142,6 +143,8 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_video_provider*.py' -v
       - name: Verify Buffer dual-channel readiness and distinct creative routing
         run: python -m unittest discover -s tests -p 'test_autopublish_readiness.py' -v
+      - name: Test production health schedule accounting and recovery
+        run: python -m unittest discover -s tests -p 'test_production_health_regressions.py' -v
       - name: Test persistent queue claims, leases and restore
         run: python -m unittest discover -s tests -p 'test_v10_queue.py' -v
       - name: Test Swiss promotion fallback without external calls
