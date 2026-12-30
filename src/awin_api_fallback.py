@@ -74,10 +74,13 @@ def discover(read_json=_read_json):
             raise ValueError('UNEXPECTED_PROGRAMMES_RESPONSE')
         merchants = []
         for p in programmes:
+            region = p.get('primaryRegion')
+            if isinstance(region, dict):
+                region = region.get('countryCode') or region.get('name')
             merchants.append({
                 'advertiser_id': _clean(p.get('id') or p.get('advertiserId'), 24),
                 'name': _clean(p.get('name') or p.get('advertiserName')),
-                'region_hint': _clean(p.get('primaryRegion'), 40),
+                'region_hint': _clean(region, 40),
                 'sector_hint': _clean(p.get('primarySector'), 60),
                 'status_hint': _clean(p.get('status'), 40),
                 'clickthrough_metadata_present': bool(p.get('clickThroughUrl')),
