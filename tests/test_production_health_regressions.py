@@ -19,6 +19,8 @@ class ProductionHealthRegressionTests(unittest.TestCase):
         root = Path(tmp.name) / "repo"
         runner = Path(tmp.name) / "runner"
         (root / "state").mkdir(parents=True)
+        (root / "ready").mkdir(parents=True)
+        (root / "ready/receipt.json").write_text('{"affiliate_ad":false}')
         runner.mkdir()
         (runner / "catalog-synced.flag").touch()
         (runner / "media-result.json").write_text('{"images_rendered":0}')
