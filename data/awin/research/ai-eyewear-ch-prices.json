@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "merchant_id": "132251",
+  "merchant_name": "AI Eyewear Schweiz",
+  "source_url": "https://ai-eyewear.ch/en/preise",
+  "currency": "CHF",
+  "status": "research_only",
+  "publication_allowed": false,
+  "notes": "Official retailer price-list observation. Prices are not sale prices. Stock, product-specific checkout URL, Awin tracking, image rights and Swiss delivery require separate live verification. Never publish these rows directly.",
+  "products": [
+    {
+      "id": "even-g2",
+      "name": "Even G2 Smart Glasses",
+      "price_chf": 699,
+      "product_url": null,
+      "affiliate_url": null,
+      "stock_verified": false,
+      "image_rights_verified": false,
+      "swiss_delivery_verified": false
+    },
+    {
+      "id": "even-g2-brown2",
+      "name": "Even G2 Brown2",
+      "price_chf": 749,
+      "product_url": null,
+      "affiliate_url": null,
+      "stock_verified": false,
+      "image_rights_verified": false,
+      "swiss_delivery_verified": false
+    },
+    {
+      "id": "even-r1",
+      "name": "Even R1 Smart Ring",
+      "price_chf": 269,
+      "product_url": null,
+      "affiliate_url": null,
+      "stock_verified": false,
+      "image_rights_verified": false,
+      "swiss_delivery_verified": false
+    },
+    {
+      "id": "even-g2-r1-set",
+      "name": "Set Even G2 + R1",
+      "price_chf": 968,
+      "product_url": null,
+      "affiliate_url": null,
+      "stock_verified": false,
+      "image_rights_verified": false,
+      "swiss_delivery_verified": false
+    },
+    {
+      "id": "g2-sun-clip",
+      "name": "Sun clip",
+      "price_chf": 99,
+      "product_url": null,
+      "affiliate_url": null,
+      "stock_verified": false,
+      "image_rights_verified": false,
+      "swiss_delivery_verified": false
+    },
+    {
+      "id": "g2-sun-clip-polarized-grey",
+      "name": "Sun clip Polarized Grey",
+      "price_chf": 149,
+      "product_url": null,
+      "affiliate_url": null,
+      "stock_verified": false,
+      "image_rights_verified": false,
+      "swiss_delivery_verified": false
+    },
+    {
+      "id": "g2-case",
+      "name": "G2 case separate",
+      "price_chf": 149,
+      "product_url": null,
+      "affiliate_url": null,
+      "stock_verified": false,
+      "image_rights_verified": false,
+      "swiss_delivery_verified": false
+    },
+    {
+      "id": "g2-chain",
+      "name": "Even G2 Chain",
+      "price_chf": 79,
+      "product_url": null,
+      "affiliate_url": null,
+      "stock_verified": false,
+      "image_rights_verified": false,
+      "swiss_delivery_verified": false
+    },
+    {
+      "id": "ultrafit-single-vision-169",
+      "name": "UltraFit single-vision lenses",
+      "price_chf": 169,
+      "product_url": null,
+      "affiliate_url": null,
+      "stock_verified": false,
+      "image_rights_verified": false,
+      "swiss_delivery_verified": false
+    },
+    {
+      "id": "ultrafit-single-vision-249",
+      "name": "UltraFit single-vision lenses",
+      "price_chf": 249,
+      "product_url": null,
+      "affiliate_url": null,
+      "stock_verified": false,
+      "image_rights_verified": false,
+      "swiss_delivery_verified": false
+    },
+    {
+      "id": "ultrafit-single-vision-359",
+      "name": "UltraFit single-vision lenses",
+      "price_chf": 359,
+      "product_url": null,
+      "affiliate_url": null,
+      "stock_verified": false,
+      "image_rights_verified": false,
+      "swiss_delivery_verified": false
+    },
+    {
+      "id": "ultrafit-progressive-799",
+      "name": "UltraFit progressive lenses",
+      "price_chf": 799,
+      "product_url": null,
+      "affiliate_url": null,
+      "stock_verified": false,
+      "image_rights_verified": false,
+      "swiss_delivery_verified": false
+    },
+    {
+      "id": "ultrafit-progressive-899",
+      "name": "UltraFit progressive lenses",
+      "price_chf": 899,
+      "product_url": null,
+      "affiliate_url": null,
+      "stock_verified": false,
+      "image_rights_verified": false,
+      "swiss_delivery_verified": false
+    },
+    {
+      "id": "ultrafit-progressive-999",
+      "name": "UltraFit progressive lenses",
+      "price_chf": 999,
+      "product_url": null,
+      "affiliate_url": null,
+      "stock_verified": false,
+      "image_rights_verified": false,
+      "swiss_delivery_verified": false
+    },
+    {
+      "id": "prism-correction",
+      "name": "Prism correction surcharge",
+      "price_chf": 50,
+      "product_url": null,
+      "affiliate_url": null,
+      "stock_verified": false,
+      "image_rights_verified": false,
+      "swiss_delivery_verified": false
+    }
+  ],
+  "observed_on": "2026-12-31"
+}
