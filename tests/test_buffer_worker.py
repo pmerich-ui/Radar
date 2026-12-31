@@ -105,7 +105,7 @@ class WorkerTest(unittest.TestCase):
 
     def test_confirmed_schedule_after_claim(self):
         self.ready();events=[]
-        with patch("src.buffer_worker.persist",side_effect=lambda *a:events.append(a[2])),patch("src.buffer_worker.deliver",side_effect=lambda *a:events.append("API") or {"status":"SCHEDULED"}):
+        with patch("src.buffer_worker.persist",side_effect=lambda *a, **kw:events.append(a[2])),patch("src.buffer_worker.deliver",side_effect=lambda *a:events.append("API") or {"status":"SCHEDULED"}):
             self.assertEqual(run(self.root),"SCHEDULED")
         self.assertEqual(events,["CLAIMED","API","SCHEDULED"])
 
