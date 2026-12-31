@@ -10,6 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
+from urllib.error import HTTPError, URLError
 from cryptography.fernet import Fernet, InvalidToken
 from . import awin_feed_fetch as aff
 
@@ -134,8 +135,12 @@ def fetch_live(feed, cache, root):
         captured.append(data)
     try:
         result = aff.download_and_audit(feed["url"], root=root, candidate_callback=cb)
+    except HTTPError as e:
+        raise FeedError(f"AWIN_FEED_HTTP_{e.code}") from None
+    except URLError:
+        raise FeedError("AWIN_FEED_NETWORK_ERROR") from None
     except Exception as e:
-        raise FeedError(type(e).__name__) from None
+        raise FeedError(f"AWIN_FEED_{type(e).__name__}") from None
     if result.get("status") != "COMPLETED" or len(captured) != 1:
         raise FeedError("Audit oder Callback fehlgeschlagen")
     cache.put(feed["feed_id"], captured[0])
