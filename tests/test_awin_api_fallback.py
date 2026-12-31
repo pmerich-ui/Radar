@@ -21,7 +21,7 @@ class TestAwinApiFallback(unittest.TestCase):
             paths.append(path)
             if path.startswith('/accounts'):
                 return {'accounts': [{'accountType': 'publisher', 'accountId': 12345}]}
-            return [{'id': 456, 'name': 'Merchant', 'primaryRegion': 'CH',
+            return [{'id': 456, 'name': 'Merchant', 'primaryRegion': {'countryCode': 'CH', 'name': 'Switzerland'},
                      'clickThroughUrl': 'https://example.org/?secret=never-expose'}]
         result = discover(read_json=read)
         self.assertEqual(result['status'], 'COMPLETED')

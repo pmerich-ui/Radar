@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from src.buffer_worker import active_claims, persist, run
+from src.buffer_worker import active_claims, persist, run, publication_slot_id
 
 
 class PublicationBudgetTests(unittest.TestCase):
@@ -71,6 +71,54 @@ class PublicationBudgetTests(unittest.TestCase):
         with patch("src.buffer_worker.configure_destination") as dest:
             self.assertEqual(run(self.root), "BUDGET_STATE_UNVERIFIED")
             dest.assert_not_called()
+
+    def test_primary_and_secondary_swiss_slots_follow_cet_and_cest(self):
+        winter_primary = datetime(2026, 12, 31, 7, 17, tzinfo=timezone.utc)
+        winter_secondary = datetime(2026, 12, 31, 9, 17, tzinfo=timezone.utc)
+        summer_primary = datetime(2026, 7, 1, 6, 17, tzinfo=timezone.utc)
+        self.assertEqual(publication_slot_id("erco227", winter_primary),
+                         "erco227:2026-12-31:08:00")
+        self.assertEqual(publication_slot_id("dy3ko4nveu0o", winter_secondary),
+                         "dy3ko4nveu0o:2026-12-31:10:00")
+        self.assertEqual(publication_slot_id("erco227", summer_primary),
+                         "erco227:2026-07-01:08:00")
+        self.assertIsNone(publication_slot_id("erco227",
+                         datetime(2026, 12, 31, 8, 17, tzinfo=timezone.utc)))
+
+    def test_only_one_publication_claim_per_channel_slot(self):
+        digest = "a" * 64
+        marker = self.root / "delivery-locks" / (digest + ".json")
+        slot = "dy3ko4nveu0o:2026-12-31:10:00"
+        with patch("src.buffer_worker.git"):
+            persist(self.root, marker, "CLAIMED", digest, target="dy3ko4nveu0o", slot_id=slot)
+        claims = active_claims(self.root)
+        self.assertEqual(claims[0]["channel_handle"], "dy3ko4nveu0o")
+        self.assertEqual(claims[0]["slot_id"], slot)
+
+    def test_scheduled_run_cannot_reuse_a_slot(self):
+        self.ready()
+        other = "a" * 64
+        marker = self.root / "delivery-locks" / (other + ".json")
+        slot = "dy3ko4nveu0o:2026-12-31:10:00"
+        with patch("src.buffer_worker.git"):
+            persist(self.root, marker, "CLAIMED", other, target="dy3ko4nveu0o", slot_id=slot)
+        with patch.dict("os.environ", {"GITHUB_EVENT_NAME":"schedule"}), \
+             patch("src.buffer_worker.publication_slot_id", return_value=slot), \
+             patch("src.buffer_worker.configure_destination") as destination, \
+             patch("src.buffer_worker.deliver") as publish:
+            self.assertEqual(run(self.root), "PUBLISHING_SLOT_ALREADY_USED")
+            destination.assert_not_called()
+            publish.assert_not_called()
+
+    def test_scheduled_run_outside_configured_slot_is_skipped(self):
+        self.ready()
+        with patch.dict("os.environ", {"GITHUB_EVENT_NAME":"schedule"}), \
+             patch("src.buffer_worker.publication_slot_id", return_value=None), \
+             patch("src.buffer_worker.configure_destination") as destination, \
+             patch("src.buffer_worker.deliver") as publish:
+            self.assertEqual(run(self.root), "OUTSIDE_PUBLISHING_SLOT")
+            destination.assert_not_called()
+            publish.assert_not_called()
 
     def test_duplicate_claim_rejected(self):
         self.budget(1)

@@ -4,7 +4,7 @@ import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from .buffer_worker import git
+from .buffer_worker import git, publication_slot_id, TARGET_CHANNELS
 
 
 def record(root, now):
@@ -33,14 +33,52 @@ def record(root, now):
     except (OSError, ValueError, AttributeError, TypeError):
         pass
     event = os.environ.get("GITHUB_EVENT_NAME")
-    scheduled = event == "schedule"
-    automatic = scheduled or event == "workflow_run"
-    guide = read("guide-result.json").get("status")
-    prior = state.get("history", [])
-    last = state.get("last_schedule")
-    gap = automatic and prior and (now - datetime.fromisoformat(prior[-1]["at"])).total_seconds() > 7200
     status = delivery.get("status", "MISSING")
-    empty = 0 if status == "SCHEDULED" else state.get("without_new_schedule", 0) + int(automatic)
+    non_slot_statuses = {"OUTSIDE_PUBLISHING_SLOT", "PUBLISHING_SLOT_ALREADY_USED"}
+
+    def is_configured_slot(value):
+        try:
+            stamp = value if isinstance(value, datetime) else datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+            return stamp.tzinfo is not None and any(
+                publication_slot_id(handle, stamp) is not None for handle in TARGET_CHANNELS
+            )
+        except (TypeError, ValueError):
+            return False
+
+    # A GitHub hourly cron event is not automatically a publishing slot.
+    # Count only actual Europe/Zurich slot windows; workflow_run follow-ups
+    # never inflate the idle counter.
+    in_configured_slot = is_configured_slot(now)
+    scheduled = (
+        event == "schedule"
+        and status not in non_slot_statuses
+        and in_configured_slot
+    )
+    successful_slot = (
+        status == "SCHEDULED"
+        and event in {"schedule", "workflow_run"}
+        and in_configured_slot
+    )
+    guide = read("guide-result.json").get("status")
+    last = state.get("last_schedule")
+    gap = bool(scheduled and last and
+               (now - datetime.fromisoformat(last)).total_seconds() > 7200)
+
+    # Rebuild the consecutive idle count from actual configured slot times.
+    # Ignore old off-slot hourly runs and workflow_run follow-ups. Any successful
+    # delivery resets the counter, regardless of which workflow event delivered it.
+    trailing_idle = 0
+    for previous in reversed(state.get("history", [])):
+        if (previous.get("delivery") == "SCHEDULED"
+                and previous.get("event") in {"schedule", "workflow_run"}
+                and is_configured_slot(previous.get("at"))):
+            break
+        if previous.get("event") != "schedule" or not is_configured_slot(previous.get("at")):
+            continue
+        if previous.get("delivery") in non_slot_statuses:
+            continue
+        trailing_idle += 1
+    empty = 0 if successful_slot else trailing_idle + int(scheduled)
     item = dict(at=now.isoformat(), run=os.environ["GITHUB_RUN_ID"], scheduled=scheduled,
                 event=event, guide=guide, delivery=status, images=media.get("images_rendered"),
                 videos=(media.get("videos_rendered") or 0) + int(guide == "STAGED"),
@@ -60,7 +98,7 @@ def record(root, now):
         item["v17_advice"] = diagnose(media, status, item["catalog_sync"], empty)
     except Exception:
         pass
-    state.update(last_schedule=now.isoformat() if scheduled else last,
+    state.update(last_schedule=now.isoformat() if successful_slot or scheduled else last,
                  without_new_schedule=empty, history=(state.get("history", [])+[item])[-48:])
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(state, indent=2)+"\n")
@@ -73,8 +111,13 @@ def record(root, now):
         print("::warning::Scheduled production interval exceeded two hours")
     if empty == 6:
         print("::warning::Six scheduled runs without a new Buffer schedule")
-    if not item["catalog_sync"] or not media or not delivery or (automatic and empty >= 24):
-        raise SystemExit("Production evidence missing or 24 idle runs")
+    if empty >= 24:
+        print("::warning::24 or more scheduled runs without a new Buffer schedule; product supply requires intervention")
+    # A lack of eligible products is a commercial supply issue, not a code/CI
+    # failure. Keep telemetry-integrity failures fatal, but don't turn an empty
+    # verified catalog into a permanently failing publisher workflow.
+    if not item["catalog_sync"] or not media or not delivery:
+        raise SystemExit("Production telemetry missing or incomplete")
 
 
 if __name__ == "__main__":

@@ -52,6 +52,26 @@ class EvidenceBuilderTests(unittest.TestCase):
         self.assertEqual(len(proofs), 1)
         self.assertEqual(proofs["123:456"]["visual_mode"], "original_typography")
 
+    def test_bounded_checks_prioritize_joined_authenticated_product_photo(self):
+        self.row["dealradar_image_source"] = "authenticated_awin_datafeed"
+        other = dict(self.row, aw_product_id="457", merchant_image_url="",
+                     dealradar_image_source="")
+        with self.feed.open("w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=list(self.row))
+            writer.writeheader()
+            writer.writerow(other)
+            writer.writerow(self.row)
+        with patch("src.merchant_evidence_builder.time.sleep"), patch("src.awin_image_rights.bind_photo", return_value={
+                 "photo": "fixture.img", "photo_sha256": "a" * 64,
+                 "visual_mode": "awin_feed_photo"}) as bind:
+            counts, proofs = collect(self.feed, now=NOW, reader=self.reader,
+                                     limit=1, photo_root=Path(self.temp.name),
+                                     members={"123"})
+        self.assertEqual(counts["checked"], 1)
+        self.assertIn("123:456", proofs)
+        self.assertEqual(proofs["123:456"]["visual_mode"], "awin_feed_photo")
+        self.assertEqual(bind.call_count, 1)
+
     def test_duplicate_feed_rows_do_not_consume_check_budget(self):
         with self.feed.open("a", encoding="utf-8", newline="") as f:
             csv.DictWriter(f, fieldnames=list(self.row)).writerow(self.row)

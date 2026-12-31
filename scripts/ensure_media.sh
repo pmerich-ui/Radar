@@ -14,8 +14,9 @@ if (( ${#packages[@]} )); then
   [[ -s "$source_file" ]] || source_file=/etc/apt/sources.list
   [[ -s "$source_file" ]]
   opts=(-o "Dir::Etc::sourcelist=$source_file" -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
-  sudo apt-get "${opts[@]}" update -qq
-  sudo apt-get "${opts[@]}" install -y --no-install-recommends "${packages[@]}"
+  # Never let a transient package-mirror stall occupy the production runner.
+  timeout 180s sudo apt-get "${opts[@]}" -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update -qq
+  timeout 180s sudo apt-get "${opts[@]}" -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y --no-install-recommends "${packages[@]}"
 fi
 video_ok
 fonts_ok
