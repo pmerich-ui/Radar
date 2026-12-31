@@ -13,7 +13,7 @@ SLOT_10_CET = "2026-12-31T09:17:00+00:00"
 
 
 class ProductionHealthRegressionTests(unittest.TestCase):
-    def run_record(self, event, history, stored_counter, last_schedule=None, now=None):
+    def run_record(self, event, history, stored_counter, last_schedule=None, now=None, delivery_status="NO_APPROVED_MEDIA"):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name) / "repo"
@@ -22,7 +22,7 @@ class ProductionHealthRegressionTests(unittest.TestCase):
         runner.mkdir()
         (runner / "catalog-synced.flag").touch()
         (runner / "media-result.json").write_text('{"images_rendered":0}')
-        (runner / "delivery-result.json").write_text('{"status":"NO_APPROVED_MEDIA"}')
+        (runner / "delivery-result.json").write_text(json.dumps({"status": delivery_status}))
         (root / "state/hourly-health.json").write_text(json.dumps({
             "history": history,
             "without_new_schedule": stored_counter,
@@ -70,6 +70,23 @@ class ProductionHealthRegressionTests(unittest.TestCase):
         ]
         state = self.run_record("workflow_run", history, 67)
         self.assertEqual(state["without_new_schedule"], 0)
+
+    def test_manual_dispatch_does_not_reset_scheduled_slot_counter_or_timestamp(self):
+        history = [{"event": "schedule", "at": SLOT_08_CET, "delivery": "NO_APPROVED_MEDIA"}]
+        last = "2026-12-31T07:17:00+00:00"
+        manual_time = datetime(2026, 12, 31, 10, 17, tzinfo=timezone.utc)
+        state = self.run_record("workflow_dispatch", history, 1, last,
+                                now=manual_time, delivery_status="SCHEDULED")
+        self.assertEqual(state["without_new_schedule"], 1)
+        self.assertEqual(state["last_schedule"], last)
+
+    def test_successful_workflow_followup_updates_last_scheduled_slot(self):
+        history = [{"event": "schedule", "at": SLOT_08_CET, "delivery": "NO_APPROVED_MEDIA"}]
+        now = datetime(2026, 12, 31, 12, 0, tzinfo=timezone.utc)  # 13:00 CET
+        state = self.run_record("workflow_run", history, 1, SLOT_08_CET,
+                                now=now, delivery_status="SCHEDULED")
+        self.assertEqual(state["without_new_schedule"], 0)
+        self.assertEqual(state["last_schedule"], now.isoformat())
 
     def test_previous_schedule_not_workflow_followup_drives_gap(self):
         now = datetime(2026, 12, 31, 12, tzinfo=timezone.utc)
