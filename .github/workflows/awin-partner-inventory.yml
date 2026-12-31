@@ -1,0 +1,52 @@
+name: Awin partner inventory diagnostics
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch joined partners
+        env:
+          AWIN_API_TOKEN: ${{ secrets.AWIN_API_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          from pathlib import Path
+          token = os.environ.get("AWIN_API_TOKEN", "").strip()
+          if not token:
+              raise SystemExit("BLOCKED: AWIN_API_TOKEN_MISSING")
+          def get(path):
+              req = urllib.request.Request("https://api.awin.com" + path, headers={"Authorization":"Bearer " + token, "Accept":"application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=25) as response:
+                      return json.load(response)
+              except urllib.error.HTTPError as e:
+                  raise SystemExit(f"BLOCKED: AWIN_HTTP_{e.code}") from None
+          accounts = get("/accounts?type=publisher")
+          accounts = accounts.get("accounts", []) if isinstance(accounts, dict) else accounts
+          publishers = [a for a in accounts if a.get("accountType") == "publisher" and str(a.get("accountId","")).isdigit()]
+          if len(publishers) != 1:
+              raise SystemExit("BLOCKED: PUBLISHER_COUNT_INVALID")
+          pid = str(publishers[0]["accountId"])
+          data = get(f"/publishers/{pid}/programmes?relationship=joined")
+          rows = data.get("programmes") if isinstance(data, dict) else data
+          if not isinstance(rows, list):
+              raise SystemExit("BLOCKED: INVALID_PROGRAMME_RESPONSE")
+          output = []
+          for p in rows:
+              if not isinstance(p, dict) or not str(p.get("id","")).isdigit():
+                  continue
+              region = p.get("primaryRegion") or {}
+              output.append({"advertiser_id":str(p["id"]), "name":p.get("name"), "country":region.get("countryCode"), "status":p.get("status")})
+          Path("awin-partner-inventory.json").write_text(json.dumps(output, ensure_ascii=False, indent=2))
+          print(f"Joined partners: {len(output)}; Swiss primary region: {sum(p['country']=='CH' for p in output)}")
+          print("Inventory only; no products or publication authorized.")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: awin-partner-inventory
+          path: awin-partner-inventory.json
+          retention-days: 7
