@@ -48,10 +48,16 @@ def record(root, now):
     # A GitHub hourly cron event is not automatically a publishing slot.
     # Count only actual Europe/Zurich slot windows; workflow_run follow-ups
     # never inflate the idle counter.
+    in_configured_slot = is_configured_slot(now)
     scheduled = (
         event == "schedule"
         and status not in non_slot_statuses
-        and is_configured_slot(now)
+        and in_configured_slot
+    )
+    successful_slot = (
+        status == "SCHEDULED"
+        and event in {"schedule", "workflow_run"}
+        and in_configured_slot
     )
     guide = read("guide-result.json").get("status")
     last = state.get("last_schedule")
@@ -63,14 +69,16 @@ def record(root, now):
     # delivery resets the counter, regardless of which workflow event delivered it.
     trailing_idle = 0
     for previous in reversed(state.get("history", [])):
-        if previous.get("delivery") == "SCHEDULED":
+        if (previous.get("delivery") == "SCHEDULED"
+                and previous.get("event") in {"schedule", "workflow_run"}
+                and is_configured_slot(previous.get("at"))):
             break
         if previous.get("event") != "schedule" or not is_configured_slot(previous.get("at")):
             continue
         if previous.get("delivery") in non_slot_statuses:
             continue
         trailing_idle += 1
-    empty = 0 if status == "SCHEDULED" else trailing_idle + int(scheduled)
+    empty = 0 if successful_slot else trailing_idle + int(scheduled)
     item = dict(at=now.isoformat(), run=os.environ["GITHUB_RUN_ID"], scheduled=scheduled,
                 event=event, guide=guide, delivery=status, images=media.get("images_rendered"),
                 videos=(media.get("videos_rendered") or 0) + int(guide == "STAGED"),
@@ -90,7 +98,7 @@ def record(root, now):
         item["v17_advice"] = diagnose(media, status, item["catalog_sync"], empty)
     except Exception:
         pass
-    state.update(last_schedule=now.isoformat() if scheduled or status == "SCHEDULED" else last,
+    state.update(last_schedule=now.isoformat() if successful_slot or scheduled else last,
                  without_new_schedule=empty, history=(state.get("history", [])+[item])[-48:])
     path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(state, indent=2)+"\n")
