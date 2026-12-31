@@ -3,7 +3,6 @@
   "merchant_id": "132251",
   "merchant_name": "AI Eyewear Schweiz",
   "source_url": "https://ai-eyewear.ch/en/preise",
-  "observed_at": "2026-12-31T00:00:00Z",
   "currency": "CHF",
   "status": "research_only",
   "publication_allowed": false,
@@ -159,5 +158,6 @@
       "image_rights_verified": false,
       "swiss_delivery_verified": false
     }
-  ]
+  ],
+  "observed_on": "2026-12-31"
 }
