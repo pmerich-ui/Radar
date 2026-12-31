@@ -102,9 +102,9 @@ class PublicationBudgetTests(unittest.TestCase):
         slot = "dy3ko4nveu0o:2026-12-31:10:00"
         with patch("src.buffer_worker.git"):
             persist(self.root, marker, "CLAIMED", other, target="dy3ko4nveu0o", slot_id=slot)
-        with patch.dict("os.environ", {"GITHUB_EVENT_NAME":"schedule"}), \\
-             patch("src.buffer_worker.publication_slot_id", return_value=slot), \\
-             patch("src.buffer_worker.configure_destination") as destination, \\
+        with patch.dict("os.environ", {"GITHUB_EVENT_NAME":"schedule"}), \
+             patch("src.buffer_worker.publication_slot_id", return_value=slot), \
+             patch("src.buffer_worker.configure_destination") as destination, \
              patch("src.buffer_worker.deliver") as publish:
             self.assertEqual(run(self.root), "PUBLISHING_SLOT_ALREADY_USED")
             destination.assert_not_called()
@@ -112,9 +112,9 @@ class PublicationBudgetTests(unittest.TestCase):
 
     def test_scheduled_run_outside_configured_slot_is_skipped(self):
         self.ready()
-        with patch.dict("os.environ", {"GITHUB_EVENT_NAME":"schedule"}), \\
-             patch("src.buffer_worker.publication_slot_id", return_value=None), \\
-             patch("src.buffer_worker.configure_destination") as destination, \\
+        with patch.dict("os.environ", {"GITHUB_EVENT_NAME":"schedule"}), \
+             patch("src.buffer_worker.publication_slot_id", return_value=None), \
+             patch("src.buffer_worker.configure_destination") as destination, \
              patch("src.buffer_worker.deliver") as publish:
             self.assertEqual(run(self.root), "OUTSIDE_PUBLISHING_SLOT")
             destination.assert_not_called()
