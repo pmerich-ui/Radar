@@ -1,0 +1,17 @@
+{
+  "agent_id": "05",
+  "audit": {
+    "candidate_count": 109,
+    "offers_scanned": 109,
+    "publishable": false
+  },
+  "evidence_level": "E1",
+  "external_mutation": false,
+  "published": false,
+  "reason": "CANDIDATES_FOUND",
+  "source": "Awin Offers API (aggregate only)",
+  "source_sha256": null,
+  "status": "COMPLETED",
+  "task_id": "coo-20270101-deals",
+  "timestamp_utc": "2027-01-01T00:40:04.483259+00:00"
+}

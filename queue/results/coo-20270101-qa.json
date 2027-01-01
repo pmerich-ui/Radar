@@ -1,0 +1,11 @@
+{
+  "agent_id": "21",
+  "evidence_level": "E0",
+  "external_mutation": false,
+  "published": false,
+  "reason": "REQUIRES_INPUT_EVIDENCE_AND_INDEPENDENT_QA",
+  "source": "local deterministic queue worker",
+  "status": "BLOCKED",
+  "task_id": "coo-20270101-qa",
+  "timestamp_utc": "2027-01-01T00:40:04.483969+00:00"
+}
